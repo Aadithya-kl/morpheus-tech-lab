@@ -4955,8 +4955,11 @@
   body.flat-painting #company-brand {
     display: none !important;
   }
-  /* The HUD's boxes let clicks through to the view behind them; Paint, in the Board box, takes its own */
-  #flat-paint-open {
+  /* The HUD's boxes let clicks through to the view behind them; the controls in the flat modes'
+     boxes take their own: Paint in the Board box, Fit and the Go to bar in the Run box */
+  #flat-paint-open,
+  #flat-fit,
+  #flat-scrub {
     pointer-events: auto;
   }
   .flat-paint-overlay {
