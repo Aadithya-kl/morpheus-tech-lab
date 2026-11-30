@@ -17,6 +17,15 @@
 //   await compareFlatAll(); // every edge, five rules, widths either side of a word
 //
 // Run it after any change to src/shaders/life2d.wgsl, src/flat/gpuEngine.js or src/flat/life.js.
+//
+// The sandpile (#230) has its own too: a pile settled on the GPU against the same pile settled
+// by src/sandpile/pile.js, cell for cell:
+//
+//   const { compareSandpileGpuWithCpu, compareSandpileAll } = await import('/src/gpu/compare.js');
+//   await compareSandpileGpuWithCpu({ dims: 3, size: 87, initialSand: 1_000_000 });
+//   await compareSandpileAll(); // flat and 3D, an edge reached and not, scattered sand
+//
+// Run it after any change to src/shaders/sandpile.wgsl, src/gpu/sandpile.js or src/sandpile/.
 
 import { state } from '../state.js';
 import { Grid3D } from '../grid3D.js';
@@ -29,6 +38,8 @@ import { LifeStepper } from '../flat/life.js';
 import { FlatRun } from '../flat/history.js';
 import { GpuEngine } from '../flat/gpuEngine.js';
 import { parseRule } from '../flat/rules.js';
+import { startPile } from '../sandpile/run.js';
+import { settleOnGpu } from './sandpile.js';
 
 const CPU_STEP = { gameOfLife3D: convolve3D, rule30: evolveRule30, rule30_2D: evolveRule30_2D };
 
@@ -248,4 +259,61 @@ function countWords(words) {
   let n = 0;
   for (let w of words) for (; w; w &= w - 1) n++;
   return n;
+}
+
+/**
+ * Settles one sandpile's initial sand on the CPU and on the GPU, and compares the piles cell for
+ * cell, and the grains that fell off.
+ * @param {object} options
+ * @param {number} [options.size]
+ * @param {2|3} [options.dims]
+ * @param {number} [options.initialSand]
+ * @param {number} [options.randomSand] - also scatter up to this many grains a cell at random,
+ *   so the pile isn't symmetric and every cell is tested
+ * @param {number} [options.randomSeed] - makes the scatter repeatable
+ * @returns {Promise<object>} a summary; `mismatch` is null, or the first difference found
+ */
+export async function compareSandpileGpuWithCpu({
+  size = 101, dims = 2, initialSand = 20_000, randomSand = 0, randomSeed = 1,
+} = {}) {
+  const device = await getGpuDevice();
+  if (!device) throw new Error('No GPU device here, so there is nothing to compare');
+  const make = () => {
+    const pile = startPile({ size, dims, initialSand });
+    const random = repeatableRandom(randomSeed);
+    if (randomSand > 0) {
+      for (let i = 0; i < pile.cellCount; i++) pile.drop(i, Math.floor(random() * (randomSand + 1)));
+    }
+    return pile;
+  };
+  const cpu = make();
+  let t0 = performance.now();
+  cpu.settle();
+  const cpuMs = Math.round(performance.now() - t0);
+  const gpu = make();
+  t0 = performance.now();
+  const { passes } = await settleOnGpu(device, gpu);
+  const gpuMs = Math.round(performance.now() - t0);
+  let mismatch = cpu.lost === gpu.lost ? null : { lost: { cpu: cpu.lost, gpu: gpu.lost } };
+  for (let i = 0; !mismatch && i < cpu.cellCount; i++) {
+    if (cpu.counts[i] !== gpu.counts[i]) mismatch = { cell: i, cpu: cpu.counts[i], gpu: gpu.counts[i] };
+  }
+  return { size, dims, initialSand, randomSand, topplings: cpu.topplings, passes, cpuMs, gpuMs, mismatch };
+}
+
+/** compareSandpileGpuWithCpu() over flat and 3D piles, edges reached or not, symmetric or not. */
+export async function compareSandpileAll() {
+  const runs = [
+    { dims: 2, size: 101, initialSand: 20_000 },
+    { dims: 2, size: 31, initialSand: 50_000 }, // most fall off the edge
+    { dims: 2, size: 64, initialSand: 5_000, randomSand: 9, randomSeed: 2 }, // an even size, scattered
+    { dims: 2, size: 1, initialSand: 1_000 },
+    { dims: 3, size: 41, initialSand: 100_000 },
+    { dims: 3, size: 15, initialSand: 100_000 }, // most fall off the edge
+    { dims: 3, size: 24, initialSand: 10_000, randomSand: 13, randomSeed: 3 },
+    { dims: 3, size: 2, initialSand: 500 },
+  ];
+  const results = [];
+  for (const run of runs) results.push(await compareSandpileGpuWithCpu(run));
+  return { runs: results.length, failures: results.filter((r) => r.mismatch), results };
 }

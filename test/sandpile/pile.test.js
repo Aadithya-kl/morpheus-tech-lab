@@ -5,9 +5,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Pile } from '../../src/sandpile/pile.js';
+import { Pile, gpuPays, settleCost } from '../../src/sandpile/pile.js';
 import { referencePile, referenceSettle } from '../../src/sandpile/reference.js';
-import { runSandpile, pointCapacity, stackCap, FRAME_MAX } from '../../src/sandpile/run.js';
+import { runSandpile, startPile, runFrom, pointCapacity, stackCap, FRAME_MAX } from '../../src/sandpile/run.js';
 import { sandpileFrames, sandpileSize } from '../../src/memoryAdvice.js';
 
 /** A small seeded random number generator (mulberry32), so the tests repeat. */
@@ -356,5 +356,46 @@ test('3D: the suggested size holds every grain', () => {
     pile.drop(pile.centre(), grains);
     pile.settle();
     assert.equal(pile.lost, 0, `${grains} grains at size ${size}`);
+  }
+});
+
+// ---- Settled elsewhere (#230) ----
+
+test('a run carries on from a pile settled elsewhere, with the same frames', () => {
+  for (const run of [
+    { size: 41, dims: 2, generations: 300, initialSand: 3000, perGeneration: 2 },
+    { size: 17, dims: 3, generations: 80, initialSand: 9000, perGeneration: 40 },
+  ]) {
+    // Settle the initial sand with the reference, as the GPU would, and hand it over
+    const pile = startPile(run);
+    const ref = referencePile(run.size, run.dims);
+    ref.cells = Array.from(pile.counts);
+    referenceSettle(ref);
+    pile.settledTo(Uint32Array.from(ref.cells));
+    assert.equal(pile.lost, ref.lost, 'the grains that fell off');
+    const carried = runFrom(pile, run);
+    const plain = runSandpile(run);
+    assert.equal(carried.length, plain.length);
+    for (let f = 0; f < plain.length; f++) {
+      assert.deepEqual(carried[f].data, plain[f].data, `frame ${f}`);
+      assert.equal(carried[f].generation, plain[f].generation);
+    }
+  }
+  assert.throws(() => new Pile(3, 2).settledTo(new Uint32Array(9).fill(4)), RangeError, 'unsettled counts');
+});
+
+test('the GPU settles only an initial sand big enough to pay', () => {
+  assert.equal(gpuPays(1, 2), false, 'a grain a generation');
+  assert.equal(gpuPays(5000, 2), false);
+  assert.equal(gpuPays(20_000, 2), true);
+  assert.equal(gpuPays(10_000, 3), false);
+  assert.equal(gpuPays(100_000, 3), true);
+  // The estimate is near the real count
+  for (const [grains, dims, size] of [[10_000, 2, 81], [100_000, 3, 41]]) {
+    const pile = new Pile(size, dims);
+    pile.drop(pile.centre(), grains);
+    pile.settle();
+    const ratio = settleCost(grains, dims) / pile.topplings;
+    assert.ok(ratio > 0.8 && ratio < 1.25, `${dims}D, ${grains} grains: ${pile.topplings} topplings`);
   }
 });

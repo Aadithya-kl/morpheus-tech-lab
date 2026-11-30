@@ -20,9 +20,13 @@ const STAGING_BYTES = 64 * 1024 * 1024;
 // The interior survival rule convolve3D() falls back to when the survival list is empty: 5–15
 const DEFAULT_SURVIVAL = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
-/** The GPU mode for a run's mode flags, or null if that mode runs on the CPU only. */
+/**
+ * The GPU mode for a run's mode flags, or null if that mode runs on the CPU only. The sandpile
+ * has its own GPU path (src/gpu/sandpile.js, #230), not evolveOnGpu().
+ */
 export function gpuModeOf({ useRule30, useRule30_2D, useSineWave, useSandpile }) {
-  if (useSineWave || useSandpile) return null;
+  if (useSineWave) return null;
+  if (useSandpile) return 'sandpile';
   if (useRule30_2D) return 'rule30_2D';
   if (useRule30) return 'rule30';
   return 'gameOfLife3D';
