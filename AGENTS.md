@@ -86,6 +86,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          going backward through FlatRun, and the Worker's loop (engine.test.js); circuit
                          files read in and written out unchanged, and refused when they can't make a
                          circuit, and the editor's model: painting, selections, resizing, undo (editor.test.js);
+                         each part's truth table at the lab's period over random inputs, with no pulse
+                         back up an input, wires keeping their lag, clocks playing their patterns, AND
+                         and the half adder, and every gallery circuit against its note (gallery.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -121,6 +124,13 @@ src/
                          each frame, a slice drawing one plane, and the box's outline
   wireworld/hud.js       The Circuit box's popover, which picks a built-in circuit or Your circuit, the Run box's
                          scrub bar, and Edit…
+  wireworld/parts.js     The parts (#237), each found for the lab by searching small windows of cells: diode,
+                         OR, XOR, AND-NOT, as stencils with ports and timing; placePart(); PERIOD, 6 (tested)
+  wireworld/builder.js   Builder: parts placed, and wires routed between them with exact timing: forward
+                         wires keep a pulse's lag, steps along z add to it, a lift passes over other wires;
+                         clock(), a ring that plays a pattern at a phase; pulseTime() (no DOM; tested)
+  wireworld/gallery.js   The gallery: clock, diode, OR, XOR, AND-NOT, AND, half and full adder, memory cell,
+                         each driven by clocks, with probes for the tests; placeAnd(), placeHalfAdder()
   wireworld/format.js    readCircuit() and writeCircuit(): the circuit file, the lab's own text format, a run
                          length per row and layer, read as untrusted data, every count and size checked (tested)
   wireworld/editorModel.js WireDesign (#236): the editor's box of any size, one byte a cell, the cursor, the
@@ -482,6 +492,13 @@ src/
   2D variant's step gives `evolveRule30_2D()`'s layers; with walls it differs from it on purpose:
   the old step clamps neighbours to the grid, the flat view has nothing beyond its walls. Its boards are
   at least 3 a side, and B0 is refused there too.
+- **Wireworld's parts keep a pulse's lag** (`wireworld/parts.js`, `builder.js`, #237). A pulse
+  moves one cell a generation, and a part's latency equals its width, so with wires drawn forward
+  (every step one cell along +x) the generation less x is the same all along a signal. The parts
+  hold their truth tables at PERIOD (6) whatever came before, and never send a pulse back up an
+  input; AND-NOT's B must come 2 generations before A. The builder refuses a wire that touches
+  anything but its own path and its two ends. Change a part, the builder's paths or a clock, and
+  `npm test` checks every part, AND, the half adder and every gallery circuit again.
 - **Circuit files come from strangers** (`wireworld/format.js`, #236): read only through
   `readCircuit()`, which checks the header, every count, row, layer and character, and the box's
   sides and conductors against the engine's limits before it fills a cell, and never runs

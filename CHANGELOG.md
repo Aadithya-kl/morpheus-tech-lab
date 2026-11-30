@@ -47,6 +47,11 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   cells, a cell, line, plane, box or the whole box at a time; work one plane at a time, stepping
   up and down, with the rest of the box shown, faded or hidden; resize the box, undo and redo,
   and open and save circuit files (`.w3d`, plain text). Use runs it as Your circuit.
+- Wireworld 3D's gallery (#237, the third piece of #220): a computer's parts, each in the Circuit
+  popover and driven by clocks that play every case of its inputs: Clock, Diode, OR, XOR,
+  AND-NOT, AND, Half adder, Full adder and Memory cell. The gates were found for the lab by
+  searching small shapes, and hold their truth tables with a pulse every 6 generations; the
+  adders cross wires by lifting one over the other.
 
 ### Changed
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
