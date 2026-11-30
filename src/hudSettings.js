@@ -23,6 +23,7 @@ import { parseWalls } from './explore/setup.js';
 import { rule30Size, sandpileSize, needsConfirmation, confirmText, MAX_SAND } from './memoryAdvice.js';
 import { initAdvice, refreshAdvice, closeAdvice } from './adviceControl.js';
 import { boundedShape } from './shapeGenerators.js';
+import { FLAT_MODES } from './flat/modes.js';
 
 /** The modes the Mode popover offers, in its order; Contest opens from its banner. */
 export const MODES = [
@@ -33,6 +34,10 @@ export const MODES = [
   {
     id: 'gameOfLife', name: 'Game of Life 3D', kind: 'Bounded',
     about: "Conway's Game of Life in three dimensions, where each cell has 26 neighbours, in a fixed grid that wraps around, or has walls with their own corner, edge and face rules. The whole run is computed before it plays, so you can scrub it and play it backwards. It computes on your GPU with WebGPU where your browser has it, and on the CPU otherwise, with the same cells either way. It holds every generation in memory, so the grid's size and the run's length are what limit it.",
+  },
+  {
+    id: 'life2d', name: 'Game of Life 2D', kind: 'Bounded',
+    about: "Conway's Game of Life on a flat board, where each cell has 8 neighbours. You pan and zoom the board rather than turning it in 3D, and a frame costs the same however many cells are alive. It is being built in pieces: for now it shows a fixed test board, with no run yet.",
   },
   {
     id: 'rule30', name: 'Rule 30', kind: 'Cellular',
@@ -72,13 +77,14 @@ const WALLS = [
 
 let wired = false;
 /** What controls.js does around a run: reset the control bar, leave the streaming modes, etc. */
-let hooks = { beforeRun: () => {}, afterRun: () => {}, enterExplore: () => {}, showMode: () => {} };
+let hooks = { beforeRun: () => {}, afterRun: () => {}, enterExplore: () => {}, enterFlat: () => {}, showMode: () => {} };
 
 /**
  * Wires the gears and the popovers. Runs once; controls.js calls it.
  * @param {{beforeRun: () => void, afterRun: () => void, enterExplore: () => void,
- *   showMode: () => void}} options - beforeRun: leaves Explore and Contests and resets the control
- *   bar; afterRun: refreshes the controls; enterExplore: starts Explore with its settings;
+ *   enterFlat: (mode: string) => void, showMode: () => void}} options - beforeRun: leaves Explore,
+ *   Contests and the flat modes, and resets the control bar; afterRun: refreshes the controls;
+ *   enterExplore: starts Explore with its settings; enterFlat: starts a flat mode (src/flat/);
  *   showMode: shows the mode's name and boxes
  */
 export function initSettingsHud(options) {
@@ -256,6 +262,7 @@ function wire(buttonId, popoverId, fill, build) {
     }
     closePopover();
     if (run.mode === 'explore') hooks.enterExplore();
+    else if (FLAT_MODES.includes(run.mode)) hooks.enterFlat(run.mode);
     else if (run.mode !== 'none') startRun(run);
   };
   popover.onsubmit = (e) => {
@@ -319,6 +326,7 @@ function wireMode() {
   }, () => {
     if (modeDraft === state.simulationMode) return { mode: 'none' }; // already running
     if (modeDraft === 'explore') return { mode: 'explore' };
+    if (FLAT_MODES.includes(modeDraft)) return { mode: modeDraft };
     return runOf(modeDraft);
   });
 }
@@ -331,6 +339,7 @@ function showModeDraft() {
   setText('mode-popover-about', mode?.about ?? '');
   let note = `Applying switches to ${mode?.name} (${mode?.kind.toLowerCase()}), with the settings it had last. Change them from its boxes.`;
   if (!mode) note = 'Choose a mode to leave the contests for it.';
+  else if (FLAT_MODES.includes(modeDraft)) note = `Applying switches to ${mode.name} (${mode.kind.toLowerCase()}).`;
   else if (modeDraft === state.simulationMode) note = 'This mode is running now.';
   setText('mode-popover-note', note);
   placeOpenPopover();

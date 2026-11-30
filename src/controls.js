@@ -1,7 +1,7 @@
 import { state } from "./state.js";
 import { initSimulation, updatePoints, memoryNote } from "./simulationModel.js";
 import * as THREE from 'three';
-import { initComputeControl, updateComputeControl } from "./gpu/computeControl.js";
+import { initComputeControl, updateComputeControl, onFlatComputeChange } from "./gpu/computeControl.js";
 import { isExplore, stopExplore, togglePlay, stepOnce, restart, exploreViewChanged, toggleSave, confirmSave, closeSave } from "./explore/explore.js";
 import { initHud, startFromSetup, openSeedEditor } from "./explore/hud.js";
 import { initSettingsHud, openModePopover, MODES } from "./hudSettings.js";
@@ -14,6 +14,7 @@ import { PRIVACY_POLICY } from "./contests/submit.js";
 import { initGuide, isGuideOpen, closeGuide } from "./guide/guide.js";
 import { initAtlas, openAtlas } from "./atlas/atlas.js";
 import { holdWidth, countWidth } from "./readouts.js";
+import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat } from "./flat/flat.js";
 
 
 // Helper functions for updating displays (must be outside initControls to be accessible from resetControlsUI)
@@ -121,8 +122,9 @@ export function initControls() {
     // The Atlas button stays clickable above the guide, and takes its place
     beforeOpen: () => isGuideOpen() && closeGuide(() => {}),
   });
-  // GPU compute toggle and indicator
+  // GPU compute toggle and indicator; in a flat mode it picks what draws the board, at once
   initComputeControl();
+  onFlatComputeChange(() => startFlat());
   // Initialize Simulation info displays on first load
   const simSizeOut = document.getElementById('sim-size-value');
   const simGensOut = document.getElementById('sim-generations-value');
@@ -135,6 +137,7 @@ export function initControls() {
     beforeRun: () => {
       stopExplore(); // if Explore was running, its Worker and view go
       stopContests(); // and the Contests panel, with any run
+      stopFlat(); // and the flat view
       beforeContests = null;
       resetControlsUI();
     },
@@ -145,6 +148,7 @@ export function initControls() {
       beforeContests = null;
       restartExplore();
     },
+    enterFlat,
     showMode: updateSimulationModeTitle,
   });
   const seedBtn = document.getElementById('seedConfigButton');
@@ -260,7 +264,7 @@ export function initControls() {
   if (rightStepCircle) rightStepCircle.classList.add("active");
   
   reverseBtn.addEventListener("click", () => {
-    if (isExplore() || isContests()) return; // a stream only runs forward; a contest only runs
+    if (isExplore() || isContests() || isFlat()) return; // a stream only runs forward; a contest only runs; a flat mode has no run yet (#212)
     // isReversing = getPlaybackDirection
     isReversing = !isReversing; // toggle on/off
 
@@ -301,6 +305,7 @@ export function initControls() {
   const playPauseButton = document.getElementById("playPauseButton");
   const playPauseIcon = document.getElementById("playPauseIcon");
   playPauseButton.onclick = () => {
+    if (isFlat()) return; // no run yet (#212)
     if (isContests()) {
       watchTogglePlay(); // a contest's run starts and stops from its panel; Watch plays here
       return;
@@ -319,6 +324,7 @@ export function initControls() {
   // const reverseButton = document.getElementById("reverseButton");
   const stepButton = document.getElementById("stepButton");
   stepButton.addEventListener("click", () => {
+    if (isFlat()) return; // no run yet (#212)
     if (isContests()) {
       watchStep();
       return;
@@ -361,6 +367,9 @@ export function initControls() {
   if (saveCancel) saveCancel.onclick = closeSave;
   // Explore only: the gears in the HUD boxes' titles and their popovers, whose Apply restarts the run
   initHud({ restart: restartExplore });
+  // The flat modes only: Fit frames the whole board
+  const flatFit = document.getElementById("flat-fit");
+  if (flatFit) flatFit.onclick = fitFlat;
 
   updateStepButtonVisibility();
 
@@ -708,6 +717,7 @@ function enterContests() {
   state.useSandpile = false;
   memoryNote(null); // a refused run's note stays with its mode (#123)
   stopExplore(); // its Worker and view go
+  stopFlat(); // and the flat view
   resetControlsUI();
   initControls(); // the title and the GPU toggle follow the mode
   startContests({ designInExplore });
@@ -756,6 +766,10 @@ async function leaveContests() {
     restartExplore();
     return;
   }
+  if (isFlatMode(before.mode)) {
+    enterFlat(before.mode);
+    return;
+  }
   stopContests();
   state.simulationMode = before.mode;
   Object.assign(state, before.flags);
@@ -770,9 +784,27 @@ async function leaveContests() {
  */
 function restartExplore() {
   stopContests();
+  stopFlat();
   resetControlsUI();
   initControls(); // the title and the GPU toggle follow the mode
   startFromSetup();
+}
+
+/**
+ * Starts a flat mode (src/flat/, #210): from the Mode popover's Apply, or back from Contests. Like
+ * Explore, it never reaches initSimulation().
+ * @param {string} mode - one of FLAT_MODES
+ */
+function enterFlat(mode) {
+  stopExplore();
+  stopContests();
+  beforeContests = null;
+  memoryNote(null);
+  state.simulationMode = mode;
+  for (const flag of MODE_FLAGS) state[flag] = false;
+  resetControlsUI();
+  initControls(); // the title and the GPU toggle follow the mode
+  startFlat();
 }
 
 function resetControlsUI() {

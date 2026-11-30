@@ -98,6 +98,7 @@ The 3D model was determined to be best represented mathematically by a three dim
 |---|---|
 | **Game of Life 3D (unbounded)** | Conway's rules in three dimensions, in a world without walls: the pattern grows as far as it likes, for as long as it runs. Pause, step, restart and set its speed; from its boxes in the HUD, choose the rules, a seed shape, a preset seed or a seed file, or design a seed cell by cell, set a memory limit, and optionally an arena, with a choice of what happens at its edge: the run ends; **Ships leave**, so ships of period up to 32 fly out as in Classic Methuselah; **It wraps around**, so opposite walls meet and a pattern that crosses one comes back in through the other; or **Walls**, closed walls whose corner, edge and face cells follow their own rules. The 2D view shows one slice, across the pattern's extent; the grid shows the 16³-cell chunks it occupies. A run stops once its pattern dies or settles into a still life or a repeating cycle, which then keeps playing. It computes on the CPU, in a background thread, keeping only the current generation, so its memory follows the live cells; it has no GPU path yet, [below](#limits) |
 | **Game of Life 3D (bounded)** | Conway's rules extended to a cube, where each cell has 26 neighbours (rules above), in a fixed grid that wraps around, or has walls whose edge, face and corner cells get their own rules. The whole run is computed before it plays, so you can scrub it and play it backwards. It computes on your GPU with WebGPU where your browser has it, and on the CPU otherwise, with the same cells either way |
+| **Game of Life 2D** | Conway's Life on a flat board you pan and zoom: drag to pan, scroll or pinch to zoom, and **Fit** (or F, or a double-click) to see the whole board. It draws in one pass, on your GPU with WebGPU where your browser has it and with WebGL2 otherwise, so a frame costs the same however many cells are alive. Being built in pieces ([#210](https://github.com/Morpheus-Tech-LLC/morpheus-tech-lab/issues/210)): for now it shows a fixed test board, with no run yet |
 | **Rule 30** | Wolfram's elementary automaton, in 1D or 2D |
 | **Sine Wave** | A continuous wave field, a smooth visual reference |
 | **Abelian Sandpile** | One grain of sand dropped at the centre each generation; piles topple and spread into fractal patterns |
@@ -113,7 +114,7 @@ elsewhere changes nothing. In Game of Life 3D (bounded), Rule 30, Sine Wave and 
 **Grid** sets the size and the generations, Rule 30's 3D, the sandpile's initial sand, and
 whether the bounded grid wraps around or has walls with their own corner, edge and face rules;
 the bounded mode's **Seed** and **Rules** set its shape and its birth and survival counts. Rule
-30, Sine Wave and the sandpile have only the Grid box. The unbounded mode's boxes are
+30, Sine Wave and the sandpile have only the Grid box; Game of Life 2D has a **Board** box, with the board's size, its live cells, the zoom and what draws it, and Fit. The unbounded mode's boxes are
 [below](#settings-of-game-of-life-3d-unbounded). A click on a box's title folds it down to the
 title, to make room for the others on a short screen; a click on the panel's title folds the
 whole panel.
