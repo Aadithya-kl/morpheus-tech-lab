@@ -107,6 +107,10 @@ function unavailableReason() {
       + 'A GPU needs a world of fixed size, and this one grows with the pattern, so it has no GPU path yet. '
       + 'For Game of Life 3D on the GPU, choose Game of Life 3D (bounded).';
   }
+  if (state.simulationMode === 'wireworld') {
+    return 'Wireworld 3D runs on the CPU, in a background thread (a Web Worker), stepping only the wires beside an electron, so a circuit costs what its electrons do. '
+      + 'It has no GPU path yet. GPU compute covers Game of Life 3D (bounded), Rule 30\'s stacked 3D view, Game of Life 2D and Abelian Sandpile.';
+  }
   const hardware = REASONS[gpuStatus()];
   if (hardware) return hardware;
   if (!gpuModeOf(state)) {

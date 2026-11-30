@@ -7,6 +7,7 @@ import { isContests, contestsFrame, watchSpeed } from './contests/contests.js';
 import { isGuideOpen } from './guide/guide.js';
 import { isAtlasOpen } from './atlas/atlas.js';
 import { isFlat, flatFrame, setFlatSpeed } from './flat/flat.js';
+import { isWireworld, wireworldFrame, setWireSpeed } from './wireworld/wireworld.js';
 
 let lastFrameTime = 0;
 let lastUpdateTime = 0;
@@ -86,6 +87,7 @@ if (speedControl) {
     // Explore asks its Worker for that many generations per second instead
     if (isExplore()) setSpeed(e.target.value);
     else if (isFlat()) setFlatSpeed(e.target.value); // Game of Life 2D's Worker, as Explore's
+    else if (isWireworld()) setWireSpeed(e.target.value); // Wireworld 3D's Worker, as the flat modes'
     else if (isContests()) watchSpeed(e.target.value); // Watch's rate, as Explore's; else nothing runs
     else updateSpeedDisplay();
   });
@@ -187,6 +189,9 @@ export function animate(currentTime) {
     if (isExplore()) {
       // Explore streams generations from its Worker: draw the latest, and follow the pattern
       exploreFrame(currentTime);
+    } else if (isWireworld()) {
+      // Wireworld 3D's Worker posts frames: the latest recolours the circuit (#220)
+      wireworldFrame();
     } else if (elapsedSim >= baseInterval / simSpeed) {
       lastUpdateTime = currentTime;
 

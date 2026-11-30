@@ -462,6 +462,34 @@
             <button type="button" id="flat-fit" class="glass-button explore-small-button" title="Show the whole board (F, or a double-click)">Fit</button>
           </div>
         </div>
+        <!-- Wireworld 3D only (src/wireworld/, #220): the circuit, whose gear picks another (wireworld/hud.js) -->
+        <div id="glass-info-wire" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Circuit</span><span class="box-title-tools"><button type="button" id="wire-change-circuit" class="hud-gear" aria-label="Change the circuit" title="Change the circuit" aria-haspopup="dialog" aria-expanded="false" aria-controls="wire-circuit-popover"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14,12.94a7.43,7.43,0,0,0,.05-.94,7.43,7.43,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.64l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.64,2H10.36a.5.5,0,0,0-.5.42L9.48,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.64L4.91,11.06a7.43,7.43,0,0,0-.05.94,7.43,7.43,0,0,0,.05.94L2.8,14.59a.5.5,0,0,0-.12.64l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.28a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.64ZM12,15.5A3.5,3.5,0,1,1,15.5,12,3.5,3.5,0,0,1,12,15.5Z"/></svg></button><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Circuit box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Circuit</span><span id="wire-circuit-name" class="value">–</span></div>
+          <div class="info-line"><span class="label">Box</span><span id="wire-box" class="value">–</span></div>
+          <div class="info-line"><span class="label">Conductors</span><span id="wire-conductors" class="value">–</span></div>
+          <p id="wire-circuit-note" class="explore-popover-text explore-popover-quiet wire-circuit-note"></p>
+          <form id="wire-circuit-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the circuit" novalidate>
+            <label class="explore-field" for="wire-example"><span class="explore-field-label">Circuit</span></label>
+            <select id="wire-example" class="glass-select"></select>
+            <p id="wire-example-about" class="explore-popover-text explore-popover-quiet"></p>
+            <div class="explore-save-actions">
+              <button type="submit" class="glass-button explore-small-button">Apply</button>
+              <button type="button" class="glass-button explore-small-button" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <!-- Wireworld 3D only: the run and its scrub bar -->
+        <div id="glass-info-wire-run" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Run</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Run box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Generation</span><span id="wire-generation" class="value">0</span></div>
+          <div class="info-line"><span class="label">Electrons</span><span id="wire-electrons" class="value">0</span></div>
+          <div class="info-line"><span class="label">Gen/s</span><span id="wire-rate" class="value">0</span></div>
+          <label class="flat-scrub-row" for="wire-scrub"><span class="label">Go to</span><input type="range" id="wire-scrub" class="glass-slider" min="0" max="0" step="1" value="0" /><span class="flat-scrub-reached"><span id="wire-scrub-reached">0</span> reached</span></label>
+          <div class="info-line"><span class="label">Computed on</span><span class="value">CPU</span></div>
+          <p class="explore-popover-text explore-popover-quiet wire-help">Electrons are bright, their tails orange, and wire copper. The control bar's 2D shows one plane of the box at a time.</p>
+          <p id="wire-note" class="explore-popover-text wire-note" role="status" hidden></p>
+        </div>
         <!-- Explore only (src/explore/hud.js): what limits a run, the arena and the memory limit -->
         <div id="glass-info-limits" class="glass-display glass-display--compact">
           <div class="box-title"><span class="box-title-text">Limits</span><span class="box-title-tools"><button type="button" id="explore-change-limits" class="hud-gear" aria-label="Change the limits" title="Change the limits" aria-haspopup="dialog" aria-expanded="false" aria-controls="explore-limits-popover"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14,12.94a7.43,7.43,0,0,0,.05-.94,7.43,7.43,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.64l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.64,2H10.36a.5.5,0,0,0-.5.42L9.48,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.64L4.91,11.06a7.43,7.43,0,0,0-.05.94,7.43,7.43,0,0,0,.05.94L2.8,14.59a.5.5,0,0,0-.12.64l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.28a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.64ZM12,15.5A3.5,3.5,0,1,1,15.5,12,3.5,3.5,0,0,1,12,15.5Z"/></svg></button><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Limits box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
@@ -1314,6 +1342,8 @@
   #glass-info-explore.glass-display--compact,
   #glass-info-flat.glass-display--compact,
   #glass-info-flat-run.glass-display--compact,
+  #glass-info-wire.glass-display--compact,
+  #glass-info-wire-run.glass-display--compact,
   #glass-info-contest.glass-display--compact,
   #glass-info-limits.glass-display--compact,
   #glass-info-simulation.glass-display--compact,
@@ -1334,6 +1364,8 @@
   #glass-info-explore .info-line,
   #glass-info-flat .info-line,
   #glass-info-flat-run .info-line,
+  #glass-info-wire .info-line,
+  #glass-info-wire-run .info-line,
   #glass-info-contest .info-line,
   #glass-info-limits .info-line {
     display: flex;
@@ -1354,6 +1386,8 @@
   #glass-info-explore .label,
   #glass-info-flat .label,
   #glass-info-flat-run .label,
+  #glass-info-wire .label,
+  #glass-info-wire-run .label,
   #glass-info-contest .label,
   #glass-info-limits .label {
     color: var(--color-info-display-text);
@@ -1367,6 +1401,8 @@
   #glass-info-explore .value,
   #glass-info-flat .value,
   #glass-info-flat-run .value,
+  #glass-info-wire .value,
+  #glass-info-wire-run .value,
   #glass-info-contest .value,
   #glass-info-limits .value {
     font-size: 16px;
@@ -2805,6 +2841,34 @@
     font-size: 12px;
     opacity: 0.8;
     font-variant-numeric: tabular-nums;
+  }
+  /* ==== Wireworld 3D (src/wireworld/, #220): its Circuit and Run boxes, and Restart ==== */
+  #glass-info-wire,
+  #glass-info-wire-run {
+    display: none;
+  }
+  body.mode-wireworld #glass-info-wire,
+  body.mode-wireworld #glass-info-wire-run {
+    display: block;
+  }
+  #glass-info-wire {
+    position: relative;
+  }
+  body.mode-wireworld #glass-info-sim,
+  body.mode-wireworld #glass-info-simulation {
+    display: none;
+  }
+  body.mode-wireworld #restartButton {
+    display: flex;
+  }
+  .wire-circuit-note,
+  .wire-help,
+  .wire-note {
+    max-width: 210px;
+    margin: 6px 0;
+  }
+  .wire-note[hidden] {
+    display: none;
   }
   /* A flat mode sets its board from its own boxes, and has no 3D view to turn; its run restarts */
   body.mode-flat #glass-info-sim,

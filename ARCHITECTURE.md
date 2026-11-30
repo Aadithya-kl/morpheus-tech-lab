@@ -123,6 +123,20 @@ the board shows what a drag would do. Use makes the painted board the seed (`pat
 `state.flat`), and starts a new run from it in a fresh Worker, in the same view. Patterns come in
 and go out as RLE (`rle.js`), the text format Life programs share, and through the clipboard.
 
+**Wireworld 3D** (`src/wireworld/`, #220): circuits in a box of `width × height × depth` cells,
+y up, with walls. Wireworld's four states are empty, wire, electron head and electron tail; a
+head becomes a tail, a tail wire, and a wire a head when 1 or 2 of its 26 neighbours are heads.
+In one layer those 26 are 2D Wireworld's 8, so a 2D circuit runs unchanged in any layer, and a
+wire crosses another by rising two layers over it. An empty cell never changes, so a `Circuit`
+(`circuit.js`) keeps only the conductors, sorted by their place in the box, with each one's
+conducting neighbours, and `WireStepper` counts the heads' neighbours only: a step costs what the
+electrons do. A generation is the conductors' states, a byte each; the run is a `FlatRun` over a
+`WireEngine` (`engine.js`) in the flat modes' Worker loop, so it goes backward from keyframes
+as Game of Life 2D does. The view (`view.js`) places a point per conductor once and recolours
+them each frame. `reference.js` steps every cell of the box, and a separate 2D Wireworld, for the
+tests. Circuits are drawn in code with a `Sketch` (`sketch.js`); the built-in ones are in
+`examples.js`.
+
 **Unbounded world** (`src/unbounded/`, shown by the Game of Life 3D (unbounded) mode): Game of Life 3D without edges.
 Space is divided into chunks of 16³ cells (8³ or 32³ also work), held in a `Map` from chunk
 coordinate to slot. A chunk is allocated when live cells reach it and released once it is empty.
