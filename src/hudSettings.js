@@ -9,7 +9,7 @@
 //   and the sandpile, the Grid, Seed and Rules boxes' gears open popovers beside their box, whose
 //   Apply computes the run again. Grid: size and generations (the stacked view's size follows its
 //   generations; the sandpile's follows the grains it drops until it is changed), the sandpile's
-//   initial sand and grains per generation (#219), and the bounded mode's edge: wrapping around,
+//   initial sand, grains per generation and 2D or 3D (#219), and the bounded mode's edge: wrapping around,
 //   or walls with their own corner, edge and face rules. Seed: the bounded mode's shape. Rules:
 //   its birth and survival.
 // - Rule 30 is a flat mode (src/flat/, #215). Its stacked 3D view, Rule 30 with 3D on as it was
@@ -127,6 +127,7 @@ function runOf(mode) {
     is3D,
     initialSand: state.sandpileParams?.initialSand ?? 0,
     perGeneration: state.sandpileParams?.perGeneration ?? 1,
+    dims: state.sandpileParams?.dims ?? 2,
     wrap: state.gridWrapping ?? true,
     walls: Object.fromEntries(WALLS.map((w) => [w.key, {
       birth: state.boundaryRules[w.state].birth, survival: state.boundaryRules[w.state].survival,
@@ -147,7 +148,8 @@ function adviceRun(run) {
   if (run.mode === 'rule30Stack') return { mode: 'rule30_2D', size, generations };
   if (run.mode === 'sineWave') return { mode: 'sineWave', size, generations };
   if (run.mode === 'sandpile') {
-    return { mode: 'sandpile', size, generations, initialSand: run.initialSand, perGeneration: run.perGeneration };
+    const { initialSand, perGeneration, dims } = run;
+    return { mode: 'sandpile', size, generations, initialSand, perGeneration, dims };
   }
   const { key, size: shapeSize, density, regionSize } = run.shape;
   return {
@@ -169,8 +171,9 @@ export async function startRun(run) {
   state.sim_size = run.size;
   state.sim_generations = run.generations;
   if (mode === 'sandpile') {
-    state.sandpileParams.initialSand = run.initialSand;
-    state.sandpileParams.perGeneration = run.perGeneration;
+    const { size, generations, initialSand, perGeneration, dims } = run;
+    Object.assign(state.sandpileParams, { dims, initialSand, perGeneration });
+    state.sandpileParams.byDims[dims] = { size, generations, initialSand, perGeneration };
   }
   if (mode === 'rule30Stack') state.shapeKey = 'rule30';
   if (mode === 'gameOfLife') {
@@ -220,6 +223,7 @@ export function showBoxes() {
   setText('grid-edge-value', run.wrap ? 'wraps around' : 'walls');
   setText('grid-sand-value', n(run.initialSand));
   setText('grid-per-generation-value', n(run.perGeneration));
+  setText('grid-sand-dims-value', run.dims === 3 ? 'in the cube (3D)' : 'flat (2D)');
   const shape = shapeByKey(run.shape.key);
   setText('shape-name-value', shape.name);
   setText('shape-size-value', String(run.shape.size));
@@ -374,18 +378,32 @@ function wireGrid() {
     const gens = Math.max(1, parseInt(generations.value, 10) || 1);
     if (mode === 'rule30Stack') size.value = String(rule30Size(gens, true));
     else if (mode === 'sandpile') {
-      const { initialSand, perGeneration } = gridDraft();
+      const { initialSand, perGeneration, dims } = gridDraft();
       const grains = sandpileGrains({
         generations: gens,
         initialSand: Math.max(0, initialSand || 0),
         perGeneration: Math.max(1, perGeneration || 1),
       });
-      size.value = String(sandpileSize(grains));
+      size.value = String(sandpileSize(grains, dims));
     }
   };
   for (const id of ['sim-generations', 'sandpile-initial-sand', 'sandpile-per-generation']) {
     byId(id).addEventListener('input', follow);
   }
+  // The 2D/3D switch brings back the settings each had (#229). It listens to `input`, which
+  // reaches it before the popover's own listener refreshes the advice from the fields.
+  byId('sandpile-3d').addEventListener('input', () => {
+    const dims = byId('sandpile-3d').checked ? 3 : 2;
+    const params = state.sandpileParams;
+    const values = dims === params.dims && state.simulationMode === 'sandpile'
+      ? runOf('sandpile')
+      : params.byDims[dims];
+    byId('sim-size').value = String(values.size);
+    byId('sim-generations').value = String(values.generations);
+    byId('sandpile-initial-sand').value = String(values.initialSand);
+    byId('sandpile-per-generation').value = String(values.perGeneration);
+    showSandRange(dims);
+  });
   for (const id of ['grid-edge-wrap', 'grid-edge-walls']) byId(id).addEventListener('change', showWallFields);
   wire('grid-change', 'grid-popover', fillGrid, () => {
     if (state.simulationMode === 'rule30Stack' && byId('rule30-flat').checked) {
@@ -399,8 +417,9 @@ function wireGrid() {
     if (run.mode === 'sandpile') {
       if (!Number.isInteger(run.initialSand) || run.initialSand < 0) throw new Error('Initial sand must be a whole number, 0 or more.');
       if (!Number.isInteger(run.perGeneration) || run.perGeneration < 1) throw new Error('Grains per generation must be a whole number, 1 or more.');
-      if (sandpileGrains(run) > MAX_GRAINS) {
-        throw new Error(`A run drops at most ${n(MAX_GRAINS)} grains: the initial sand plus grains per generation × generations. More would take minutes to settle.`);
+      const most = MAX_GRAINS[run.dims];
+      if (sandpileGrains(run) > most) {
+        throw new Error(`A ${run.dims === 3 ? '3D' : 'flat'} pile drops at most ${n(most)} grains in a run: the initial sand plus grains per generation × generations. More would take minutes to settle.`);
       }
     }
     if (run.mode === 'gameOfLife' && !run.wrap) run.walls = wallsFrom(parseWalls(wallTexts()));
@@ -416,6 +435,8 @@ function fillGrid() {
   byId('rule30-flat').checked = false;
   byId('sandpile-initial-sand').value = String(run.initialSand);
   byId('sandpile-per-generation').value = String(run.perGeneration);
+  byId('sandpile-3d').checked = run.dims === 3;
+  showSandRange(run.dims);
   byId('grid-edge-wrap').checked = run.wrap;
   byId('grid-edge-walls').checked = !run.wrap;
   for (const w of WALLS) {
@@ -425,6 +446,7 @@ function fillGrid() {
   byId('grid-size-row').hidden = mode === 'rule30Stack';
   byId('grid-rule30-row').hidden = mode !== 'rule30Stack';
   byId('grid-sand-row').hidden = mode !== 'sandpile';
+  byId('grid-sand-dims-row').hidden = mode !== 'sandpile';
   byId('grid-edge-row').hidden = mode !== 'gameOfLife';
   setText('grid-size-about', mode === 'sandpile'
     ? 'The sandpile spreads as its grains pile up, so its size follows the grains it drops as you change them, wide enough that none fall off; you can still set it yourself. Grains that reach the edge fall off.' : '');
@@ -442,8 +464,15 @@ function gridDraft() {
   run.size = run.mode === 'rule30Stack' ? rule30Size(Math.max(1, run.generations || 1), true) : int('sim-size');
   run.initialSand = int('sandpile-initial-sand');
   run.perGeneration = int('sandpile-per-generation');
+  run.dims = byId('sandpile-3d').checked ? 3 : 2;
   run.wrap = byId('grid-edge-wrap').checked;
   return run;
+}
+
+/** The Initial Sand hint's range, for a flat pile (2) or a 3D one (3). */
+function showSandRange(dims) {
+  setText('sandpile-initial-sand-range-text', `0 - ${n(MAX_GRAINS[dims])}`);
+  byId('sandpile-initial-sand').max = String(MAX_GRAINS[dims]);
 }
 
 function showWallFields() {

@@ -217,3 +217,144 @@ test('grains a cell can hold are bounded, and a drop past them is refused', () =
   assert.throws(() => new Pile(0, 2), RangeError);
   assert.throws(() => new Pile(4, 4), RangeError);
 });
+
+// ---- The 3D pile (#229) ----
+
+test('3D: grains are conserved, and every settled cell holds under 6', () => {
+  for (const [size, grains] of [[1, 20], [3, 500], [9, 10_000], [15, 60_000]]) {
+    const pile = new Pile(size, 3);
+    pile.drop(pile.centre(), grains);
+    pile.settle();
+    assert.equal(pile.grains() + pile.lost, grains, `size ${size}, ${grains} grains`);
+    assert.ok(pile.counts.every((c) => c < 6));
+  }
+});
+
+test('3D: the engine settles every pile to exactly what the reference does', () => {
+  const rand = random(229);
+  for (let k = 0; k < 30; k++) {
+    const size = 1 + Math.floor(rand() * 4);
+    const counts = randomCounts(rand, size ** 3, 16);
+    const pile = new Pile(size, 3);
+    pile.load(counts);
+    const topplings = pile.settle();
+    const ref = referencePile(size, 3);
+    ref.cells = counts.slice();
+    const refTopplings = referenceSettle(ref);
+    assert.deepEqual(Array.from(pile.counts), ref.cells, `pile ${k}, size ${size}`);
+    assert.equal(pile.lost, ref.lost, `pile ${k}: grains lost`);
+    assert.equal(topplings, refTopplings, `pile ${k}: topplings`);
+  }
+});
+
+test('3D: the order of topplings does not change the settled pile', () => {
+  const rand = random(6);
+  for (let k = 0; k < 10; k++) {
+    const size = 2 + Math.floor(rand() * 3);
+    const counts = randomCounts(rand, size ** 3, 12);
+    const settled = [];
+    for (let o = 0; o < 3; o++) {
+      const order = counts.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      const ref = referencePile(size, 3);
+      ref.cells = counts.slice();
+      settled.push({ cells: ref.cells, lost: ref.lost, topplings: referenceSettle(ref, order) });
+    }
+    for (const other of settled.slice(1)) assert.deepEqual(other, settled[0], `pile ${k}`);
+  }
+});
+
+test('3D: dropping grains a few at a time settles to the same pile as at once', () => {
+  const once = new Pile(13, 3);
+  once.drop(once.centre(), 5000);
+  once.settle();
+  const slowly = new Pile(13, 3);
+  for (let g = 0; g < 50; g++) {
+    slowly.drop(slowly.centre(), 100);
+    slowly.settle();
+  }
+  assert.deepEqual(slowly.counts, once.counts);
+  assert.equal(slowly.topplings, once.topplings);
+});
+
+test("3D: a pile dropped at the centre keeps the cube's symmetry", () => {
+  const size = 21;
+  const pile = new Pile(size, 3);
+  pile.drop(pile.centre(), 20_000);
+  pile.settle();
+  const at = (x, y, z) => pile.counts[pile.index(x, y, z)];
+  const m = size - 1;
+  for (let z = 0; z < size; z++) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const c = at(x, y, z);
+        assert.equal(at(m - x, y, z), c);
+        assert.equal(at(x, y, m - z), c);
+        assert.equal(at(y, x, z), c);
+        assert.equal(at(z, y, x), c);
+      }
+    }
+  }
+});
+
+test('on a 2 × 2 × 2 cube, the recurrent piles number as many as the spanning trees', () => {
+  // As on the 3 × 3 grid: Dhar's burning test over every stable pile, against the determinant of
+  // the Laplacian with every cell's missing neighbours joined to the sink: 6I − A, A the cube
+  // graph's adjacency. A's eigenvalues are 3, 1, 1, 1, −1, −1, −1, −3, so the determinant is
+  // 3 · 5³ · 7³ · 9 = 1,157,625.
+  const size = 2;
+  const cells = size ** 3;
+  const coords = (i) => [i % 2, (i >> 1) % 2, i >> 2];
+  const laplacian = Array.from({ length: cells }, (_, i) => Array.from({ length: cells }, (_, j) => {
+    if (i === j) return 6;
+    const [a, b] = [coords(i), coords(j)];
+    return a.reduce((d, v, k) => d + Math.abs(v - b[k]), 0) === 1 ? -1 : 0;
+  }));
+  const trees = determinant(laplacian);
+
+  const pile = new Pile(size, 3);
+  const edgeSides = new Array(cells).fill(3); // every cell of a 2³ cube has 3 faces on the edge
+  let recurrent = 0;
+  const counts = new Array(cells);
+  for (let code = 0; code < 6 ** cells; code++) {
+    for (let i = 0, c = code; i < cells; i++, c = Math.floor(c / 6)) counts[i] = c % 6;
+    pile.load(counts.map((c, i) => c + edgeSides[i]));
+    pile.topplings = 0;
+    pile.settle();
+    if (pile.topplings === cells && counts.every((c, i) => pile.counts[i] === c)) recurrent++;
+  }
+  assert.equal(BigInt(recurrent), trees);
+  assert.equal(recurrent, 1_157_625);
+});
+
+test('3D: a run keeps a cube a frame, and points one a cell with its count', () => {
+  const frames = runSandpile({ size: 11, dims: 3, generations: 60, perGeneration: 50 });
+  assert.equal(frames.length, sandpileFrames({ generations: 60, perGeneration: 50, dims: 3 }));
+  assert.equal(runSandpile({ size: 15, dims: 3, generations: 600 }).length,
+    sandpileFrames({ generations: 600, perGeneration: 1, dims: 3 }), 'one drop in 6 topples');
+  const last = frames.at(-1);
+  assert.equal(last.data.length, 11 ** 3);
+  const points = last.active;
+  assert.equal(points.length, last.data.filter((c) => c > 0).length, 'a point for every cell with grains');
+  for (const [x, y, z, count] of points) {
+    assert.equal(count, last.count(x, y, z));
+    assert.ok(count >= 1 && count <= 5);
+  }
+  assert.ok(points.length <= pointCapacity(11, 3));
+  // A drop frame's centre is about to topple: 6 or more
+  const drop = frames.find((f, k) => k > 0 && f.data.some((c) => c >= 6));
+  assert.ok(drop, 'a drop frame');
+});
+
+test('3D: the suggested size holds every grain', () => {
+  for (const grains of [1000, 50_000, 200_000]) {
+    const size = sandpileSize(grains, 3);
+    const pile = new Pile(size, 3);
+    pile.drop(pile.centre(), grains);
+    pile.settle();
+    assert.equal(pile.lost, 0, `${grains} grains at size ${size}`);
+  }
+});

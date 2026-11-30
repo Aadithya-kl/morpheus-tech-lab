@@ -20,8 +20,8 @@ export async function generateSimulation(size, generations, shapeFn, useRule30 =
     }
   } else if (useSandpile) {
     // The Abelian sandpile (src/sandpile/, #219): its frames, played as the other modes' grids
-    const { initialSand = 0, perGeneration = 1 } = sandpileParams ?? {};
-    for (const frame of runSandpile({ size, dims: 2, generations, initialSand, perGeneration })) {
+    const { dims = 2, initialSand = 0, perGeneration = 1 } = sandpileParams ?? {};
+    for (const frame of runSandpile({ size, dims, generations, initialSand, perGeneration })) {
       history.push(frame);
     }
   } else {

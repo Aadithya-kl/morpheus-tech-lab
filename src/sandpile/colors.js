@@ -4,6 +4,9 @@
 // alike (simulationModel.js). A flat pile's grains are coloured by their height in the column: a
 // settled cell is at most 3 grains tall, so heights 0 to 3 have colours of their own, a grain at 4
 // (the threshold, about to topple) is white, and anything above fades to light grey.
+//
+// A 3D pile's cells are coloured by their count (#229): a settled cell holds 1 to 5 grains, each
+// with its own colour, from cool to warm, and a cell holding 6 or more (about to topple) is white.
 
 const BY_HEIGHT = [0x1a237e, 0x4caf50, 0x9c27b0, 0xffd700, 0xffffff];
 const WHITE = 0xffffff;
@@ -26,4 +29,11 @@ function mix(a, b, t) {
     out |= Math.round(ca + (cb - ca) * t) << shift;
   }
   return out;
+}
+
+const BY_COUNT = [0x3f51b5, 0x26a69a, 0x8bc34a, 0xffc107, 0xff5722];
+
+/** The colour of a 3D pile's cell holding `count` grains (1 or more). */
+export function countColor(count) {
+  return count > BY_COUNT.length ? WHITE : BY_COUNT[count - 1];
 }

@@ -69,7 +69,7 @@ It is computed in full before playback.
 | Game of Life 3D (bounded) | `size³`, 26 neighbours | `convolve3D()`: birth 9–10, survival 5–15 by default; separate corner, edge and face rules when wrapping is off |
 | Rule 30's stacked 3D view (`rule30Stack`) | the 2D variant, a layer a generation | `evolveRule30_2D()`; `evolveRule30()` (1D) is no longer reached: Rule 30 (1D) is drawn flat (#215) |
 | Sine wave | `size³` | `generateSineWaveGrid()`: an analytic field per generation, no state carried |
-| Abelian sandpile | `size²`, 4 neighbours, an open edge | `runSandpile()` (`src/sandpile/`, #219): the initial sand settles at generation 0; each generation drops its grains at the centre, and cells holding 4 or more topple, each giving a grain to each neighbour; grains past the edge fall off. A frame is saved after a drop only when it sets off an avalanche, then the settled pile, one byte a cell |
+| Abelian sandpile | `size²`, 4 neighbours, or with 3D on (#229) `size³`, 6 face neighbours; an open edge | `runSandpile()` (`src/sandpile/`, #219): the initial sand settles at generation 0; each generation drops its grains at the centre, and cells holding as many grains as they have neighbours (4 flat, 6 in 3D) topple, each giving a grain to each neighbour; grains past the edge fall off. A frame is saved after a drop only when it sets off an avalanche, then the settled pile, one byte a cell |
 
 Game of Life 3D (bounded) and Rule 30's stacked view also run on the GPU (`src/gpu/engine.js` and the
 WGSL in `src/shaders/`), with one compute dispatch per generation; so does Game of Life 2D

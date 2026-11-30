@@ -79,8 +79,8 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          RLE read in and written out unchanged, and refused when it can't run (rle.test.js),
                          and painting: each tool, undo and redo, and the stamps as published (paint.test.js);
                          sandpile/ checks the sandpile's engine: grains conserved, the order of topplings not
-                         mattering, the engine against the reference, and the 3 × 3 grid's recurrent piles
-                         against its spanning trees (pile.test.js);
+                         mattering, the engine against the reference, flat and in 3D, and the recurrent piles
+                         of the 3 × 3 grid and the 2 × 2 × 2 cube against their spanning trees (pile.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -441,9 +441,11 @@ src/
 - **The sandpile never loses a grain but off its edge** (`src/sandpile/`, #219). Its edge is
   always open, whatever the wrapping setting, so every pile settles, and settles to exactly what
   `reference.js` gives: `npm test` checks both. Counts are 32-bit while a pile settles. Its frames
-  aren't `Grid3D`s: a `SandpileFrame` keeps one byte a cell of its one layer, which clips only a
-  drop frame's centre (the picture, never the pile), and builds its `active` list on each read.
-  A run drops at most `MAX_GRAINS` in all, since topplings grow with the square of the grains.
+  aren't `Grid3D`s: a `SandpileFrame` keeps one byte a cell of its one layer (its cube, in 3D),
+  which clips only a drop frame's centre (the picture, never the pile), and builds its `active`
+  list on each read: `[x, y, height]` a grain flat, `[x, y, z, count]` a cell in 3D. A run drops
+  at most `MAX_GRAINS[dims]` in all, since topplings grow with the square of the grains flat
+  (about the 5/3 power in 3D). 2D and 3D each keep their own settings, in `sandpileParams.byDims`.
 - Game of Life 3D (bounded) boundary rules (corner, edge, face) apply only when grid wrapping is off.
   Isolation and overcrowding are always derived from survival, never set by hand.
 - **The GPU gives exactly the CPU's generations**, cell for cell, wrapping or not, with the
@@ -542,7 +544,7 @@ src/
 - **`npm run deploy` publishes to the world immediately.** Only a maintainer runs it, from `main`,
   as a step of [RELEASING.md](RELEASING.md). Agents never deploy.
 - **Memory is `size³ × generations` bytes**, all held at once (Rule 30's stacked view too:
-  `Grid3D` always allocates the whole cube; the sandpile keeps `size²` a frame, #219), plus
+  `Grid3D` always allocates the whole cube; the sandpile keeps `size²` a frame, `size³` in 3D), plus
   each generation's `active` list, which costs far more per live cell (an array of three numbers
   each). With the GPU the step is no longer the limit: memory and rendering are (README §4). The precomputed modes have no size or generation
   cap (#123), only advice: `memoryAdvice.js` estimates a run, and above `CONFIRM_BYTES` Apply

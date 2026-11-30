@@ -6,7 +6,7 @@ import { initSpace } from './space.js';
 import { isOutOfMemory, outOfMemoryText } from './memoryAdvice.js';
 import { holdWidth, countWidth } from './readouts.js';
 import { pointCapacity } from './sandpile/run.js';
-import { grainColor } from './sandpile/colors.js';
+import { grainColor, countColor } from './sandpile/colors.js';
 
 // One colour reused for every grain a frame draws, rather than one allocated per grain
 const sandScratch = new THREE.Color();
@@ -29,6 +29,7 @@ export async function initSimulation() {
     generations: state.sim_generations,
     initialSand: state.sandpileParams?.initialSand,
     perGeneration: state.sandpileParams?.perGeneration,
+    dims: state.sandpileParams?.dims,
   };
 
   try {
@@ -67,7 +68,7 @@ export async function initSimulation() {
 
     const depth = state.useRule30 ? 1 : simSize;
     // A flat sandpile draws its grains as columns, not one point per cell of the cube
-    const capacity = state.useSandpile ? pointCapacity(simSize, 2) : simSize * simSize * depth;
+    const capacity = state.useSandpile ? pointCapacity(simSize, state.sandpileParams.dims) : simSize * simSize * depth;
     state.simulationModel = await buildSimulationModel(simSize, depth, capacity);  // Simulation Model
     
     // Model Data to build scene
@@ -203,11 +204,13 @@ export function updatePoints() {
   const spanZ = matrixDepth > 1 ? matrixDepth - 1 : 0;
   const halfSpanZ = spanZ / 2;
 
-  // Special handling for sandpile mode (2D simulation, 3D visualization)
-  const isSandpile = state.useSandpile;
+  // A flat sandpile draws each cell's grains as a column, z its height (sandpile/run.js); a 3D
+  // pile is drawn as the other modes are, one point a cell, coloured by its count
+  const sandDims = state.useSandpile ? grid.dims : 0;
+  const isSandpile = sandDims === 2;
   
   const capacity = state.simulationModel.capacity;
-  for (const [x, y, z] of grid.active) {
+  for (const [x, y, z, count] of grid.active) {
     if (i >= capacity) break; // the buffers hold no more; pointCapacity() keeps a run within them
     let worldX, worldY, worldZ;
     let normX, normZ;
@@ -266,14 +269,18 @@ export function updatePoints() {
       normX = x / (matrixSize - 1);
       normZ = z / (matrixSize - 1);
       
-      // Standard color calculation for non-sandpile modes
-      color = baseColor.clone().lerp(targetColor, normX);
-      color.offsetHSL(0, 0, normZ * 0.5);
+      if (sandDims === 3) {
+        color = sandScratch.setHex(countColor(count));
+      } else {
+        // Standard color calculation for non-sandpile modes
+        color = baseColor.clone().lerp(targetColor, normX);
+        color.offsetHSL(0, 0, normZ * 0.5);
+      }
     }
     
     const worldPos = new THREE.Vector3(worldX, worldY, worldZ);
 
-    activeCells.push([x, y, z]);
+    activeCells.push([x, y, z, count]);
 
     state.simulationModel.positions[3 * i]     = worldX;
     state.simulationModel.positions[3 * i + 1] = worldY;
@@ -291,7 +298,7 @@ export function updatePoints() {
   geometry.attributes.color.needsUpdate = true;
 
   // Update wireframe cells if enabled
-  updateWireframeCells(activeCells, matrixSize, matrixDepth);
+  updateWireframeCells(activeCells, matrixSize, matrixDepth, sandDims);
 
   // Display generation number (if stored in grid) or frame number
   const genDisplay = grid.generation !== undefined ? grid.generation : gen;
@@ -304,7 +311,7 @@ export function updatePoints() {
   }
 }
 
-function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
+function updateWireframeCells(activeCells, matrixSize, matrixDepth, sandDims = 0) {
   const wireframeCellsGroup = state.simulationModel.wireframeCellsGroup;
   if (!wireframeCellsGroup) return;
 
@@ -325,10 +332,10 @@ function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
   const spanZ = matrixDepth > 1 ? matrixDepth - 1 : 0;
   const halfSpanZ = spanZ / 2;
   
-  const isSandpile = state.useSandpile;
+  const isSandpile = sandDims === 2;
   
   // Create wireframe boxes for each active cell
-  for (const [x, y, z] of activeCells) {
+  for (const [x, y, z, count] of activeCells) {
     let worldX, worldY, worldZ;
     let normX, normZ;
     let color;
@@ -364,9 +371,13 @@ function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
       normX = x / (matrixSize - 1);
       normZ = z / (matrixSize - 1);
       
-      // Standard color calculation for non-sandpile modes
-      color = baseColor.clone().lerp(targetColor, normX);
-      color.offsetHSL(0, 0, normZ * 0.5);
+      if (sandDims === 3) {
+        color = new THREE.Color(countColor(count));
+      } else {
+        // Standard color calculation for non-sandpile modes
+        color = baseColor.clone().lerp(targetColor, normX);
+        color.offsetHSL(0, 0, normZ * 0.5);
+      }
     }
     
     // Create a new box geometry for each cell (EdgesGeometry needs its own geometry)
