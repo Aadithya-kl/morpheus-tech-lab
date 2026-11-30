@@ -26,6 +26,8 @@ local storage: whether GPU compute is on.
  │   time.animate() ──► simulationModel.updatePoints() ──► Three.js Points      │
  │                                     space.js: scene, camera, OrbitControls   │
  │   └ in the unbounded mode: explore.exploreFrame() ──► explore/view.js        │
+ │   └ in a flat mode: flat.flatFrame() ──► flat/view.js, on its own canvas:    │
+ │     WebGPU (shaders/flatView.wgsl) or WebGL2, the board's words as they are  │
  │                                                                              │
  │ main.js opens Game of Life 3D (unbounded): hud.startFromSetup() ─►           │
  │   startExplore() ── unbounded/                                               │
@@ -69,6 +71,12 @@ It is computed in full before playback.
 Game of Life 3D (bounded) and both Rule 30 modes also run on the GPU (`src/gpu/engine.js` and the
 WGSL in `src/shaders/`), with one compute dispatch per generation. The GPU gives exactly the
 CPU's grids; the CPU functions above are the reference.
+
+**Flat board** (`src/flat/board.js`, shown by Game of Life 2D, #210): a `width × height` board
+of cells, bit-packed 32 to a `Uint32` word, row after row, with y down as in an image. Cell
+(x, y) is bit `x & 31` of word `y * stride + (x >> 5)`; a row's unused high bits stay 0. The flat
+view draws these words as they are, so a board is uploaded, not converted, and the engine (#212)
+will step the same layout. For now Game of Life 2D shows `testBoard()`, a fixed board.
 
 **Unbounded world** (`src/unbounded/`, shown by the Game of Life 3D (unbounded) mode): Game of Life 3D without edges.
 Space is divided into chunks of 16³ cells (8³ or 32³ also work), held in a `Map` from chunk
@@ -403,6 +411,19 @@ and closing it leaves the lab exactly as it was. It also runs where WebGL can't,
 page runs headless. Each animation runs the rule its words describe, and the 3D ones run the
 lab's own unbounded engine, so what the guide shows is what the lab does. Its claims are data,
 with their sources, in `guide/steps.js`, and a test checks that every one is cited.
+
+**The flat view draws on its own canvas, a texture in one pass (#211).** The 3D modes draw a
+point per live cell, rebuilt as the cells change, so a frame costs more as a pattern grows. A
+flat board has no depth to show, so the flat view draws it as one triangle over the canvas,
+whose fragment shader finds the cell under each pixel and reads its bit: a frame costs the same
+whatever the board holds, and the board is uploaded only when it changes, at one bit a cell.
+Zoomed out past a cell a pixel, a pixel averages up to 4 × 4 samples, so sparse cells fade
+rather than flicker away. It draws with WebGPU (`shaders/flatView.wgsl`) when GPU compute is on
+and a device is ready, and with WebGL2 otherwise; the two shaders draw the same picture. A
+canvas keeps the kind of context it first gave, and three.js holds the lab's WebGL context, so
+the flat view makes its own canvas, one per backend, in `#flat-stage` over the 3D view, as the
+guide does. The WebGPU backend is there so that Game of Life 2D's GPU path (#213) can draw from
+the buffer its compute shader writes, with nothing coming back to the CPU to be shown.
 
 **The Atlas's numbers are computed, not typed (#186).** Every count the paper prints comes from
 `atlas/counts.js` as the paper loads, so its words and its numbers can't drift apart, and the

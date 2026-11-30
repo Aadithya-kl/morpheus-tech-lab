@@ -68,7 +68,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          against published facts (automata.test.js), and its steps, its sources, its 3D camera
                          and that every animation draws (steps.test.js); atlas/ checks the Atlas's counts by brute
                          force, against Packard and Wolfram's table and an independent computation (counts.test.js),
-                         and its paper's markup, citations, links and printed numbers (paper.test.js)
+                         and its paper's markup, citations, links and printed numbers (paper.test.js);
+                         flat/ checks the flat board's bit layout and test board (board.test.js), and the
+                         flat view's camera: fit, zoom about the pointer, pan and limits (camera.test.js)
 src/
   main.js                Boot: Game of Life 3D (unbounded) (startExplore()) by default, or initSimulation(); then animate()
   browser.js             detectBrowser(): the browser's name and version, from navigator.userAgentData or the
@@ -101,7 +103,19 @@ src/
   gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D) on the GPU: evolveOnGpu() yields each generation
   gpu/computeControl.js  The GPU compute toggle: its GPU/CPU badge, the remembered choice, the "why not" popover
   gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's
-  shaders/*.wgsl         The WGSL compute shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D)
+  shaders/*.wgsl         The WGSL shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D), compute; flatView.wgsl,
+                         the flat view's draw
+  flat/                  The flat modes (#210): Game of Life 2D, on a board drawn flat
+  flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
+  flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(), fitFlat(): the mode's life, its Board box
+  flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place(); testBoard(), the fixed
+                         board shown until the engine comes (#212) (no DOM; tested in Node)
+  flat/camera.js         FlatCamera: the middle of the view and pixels per cell; fit clear of the insets, zoom
+                         about a point, pan, the limits; gridStrength() (no DOM; tested in Node)
+  flat/view.js           FlatView: the canvas in #flat-stage, the backend (WebGPU or WebGL2), drag, wheel,
+                         pinch and keys, and drawing only when something changed
+  flat/glRenderer.js     The WebGL2 backend: the board's words in an R32UI texture, one triangle, a fragment shader
+  flat/gpuRenderer.js    The WebGPU backend: the words in a storage buffer, drawn by shaders/flatView.wgsl
   unbounded/             Game of Life 3D without edges, shown by Game of Life 3D (unbounded). Imports no `state`, so it runs
                          in Node, a Web Worker or the browser
   unbounded/world.js     World: the chunk store (chunks as slots in large slabs), seeding, the limits, and the
@@ -304,6 +318,15 @@ src/
   live in `state.explore`, a value from `setup.js` that is replaced, never edited, and only
   through `setup.js`'s changes, which check that it still makes a run. They are set from the
   HUD's boxes.
+- **The flat modes draw on their own canvas** (`src/flat/`, #210). Game of Life 2D
+  (`simulationMode === 'life2d'`) never reaches `initSimulation()` either: the Mode popover's
+  Apply calls `enterFlat()` (`controls.js`), which calls `startFlat()`; leaving the mode
+  (`beforeRun`, `restartExplore()`, `enterContests()`) calls `stopFlat()`. `animate()` calls
+  `flatFrame()` and returns before the 3D render. The view makes its canvas in `#flat-stage`, a
+  fresh one per backend, and never touches `state.renderer`, the scene or the camera. The GPU
+  toggle there picks the backend, WebGPU or WebGL2, and restarts the view at once. Until #212 the
+  play, step and reverse handlers do nothing in it (`isFlat()`). Code that looks at the mode
+  flags must check `isFlat()` first, as for Explore: a flat mode clears all four.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -326,6 +349,8 @@ src/
 
 ## Invariants
 
+- A flat board's cell (x, y) is bit `x & 31` of word `y * stride + (x >> 5)`, y down; a row's
+  unused high bits stay 0. Both flat-view backends read that layout as it is.
 - `Grid3D` index is `x + y*size + z*size²`. `data` and `active` must agree. Write through
   `set()`, or rebuild `active` after writing `data` directly (as the sandpile does).
 - Rule 30 has depth 1 and the sandpile lives in the `z = 0` plane, with heights capped at 255.

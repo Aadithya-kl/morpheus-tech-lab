@@ -7,6 +7,16 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
 
 ## [Unreleased]
 
+### Added
+- Game of Life 2D, a new mode in the Mode popover, on a flat board you pan and zoom rather than
+  turn in 3D (#211, the first piece of #210). The board is drawn in one pass, with WebGPU where
+  the browser has it and WebGL2 otherwise, so a frame costs the same however many cells are
+  alive; the GPU toggle picks which. Drag pans, the wheel or a pinch zooms about the pointer, and
+  Fit (or F, or a double-click) shows the whole board clear of the HUD and the control bar. Cells
+  stay sharp as you zoom in, grid lines appear from about 6 pixels a cell, and zoomed out past a
+  cell a pixel, each pixel shows the share of live cells under it. For now the mode shows a fixed
+  test board; its run comes next (#212).
+
 ## [1.10.1] — 2026-11-27
 
 ### Fixed

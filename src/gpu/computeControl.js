@@ -7,6 +7,7 @@
 import { state } from '../state.js';
 import { getGpuDevice, gpuStatus, onGpuStatusChange } from './device.js';
 import { gpuModeOf } from './engine.js';
+import { isFlatMode } from '../flat/modes.js';
 
 const STORAGE_KEY = 'morpheus-tech-lab.gpuCompute';
 
@@ -21,6 +22,12 @@ const REASONS = {
 const CPU_ONLY_MODES = { sineWave: 'Sine Wave', sandpile: 'Abelian Sandpile' };
 
 let elements = null;
+let onFlatChange = () => {};
+
+/** Calls `listener()` when the toggle changes in a flat mode, whose board then draws on the new choice at once. */
+export function onFlatComputeChange(listener) {
+  onFlatChange = listener;
+}
 
 /** Wires up the toggle once, and starts looking for a GPU. */
 export function initComputeControl() {
@@ -45,6 +52,7 @@ export function initComputeControl() {
     state.gpuCompute = !state.gpuCompute;
     savePreference(state.gpuCompute);
     updateComputeControl();
+    if (isFlatMode(state.simulationMode)) onFlatChange();
   });
   button.addEventListener('mouseenter', showPopover);
   button.addEventListener('mouseleave', hidePopover);
@@ -77,7 +85,9 @@ export function updateComputeControl() {
   badge.textContent = checking ? '…' : onGpu ? 'GPU' : 'CPU';
   status.textContent = checking
     ? 'Checking for a GPU.'
-    : `The next run computes on the ${onGpu ? 'GPU' : 'CPU'}.`;
+    : isFlatMode(state.simulationMode) // no run yet (#212): the toggle picks what draws the board
+      ? `The board draws with ${onGpu ? 'WebGPU' : 'WebGL2'}.`
+      : `The next run computes on the ${onGpu ? 'GPU' : 'CPU'}.`;
   popover.textContent = reason ?? '';
   if (!reason) hidePopover();
 }

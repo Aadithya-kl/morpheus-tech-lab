@@ -6,6 +6,7 @@ import { isEditorOpen, editorFrame } from './explore/editor.js';
 import { isContests, contestsFrame, watchSpeed } from './contests/contests.js';
 import { isGuideOpen } from './guide/guide.js';
 import { isAtlasOpen } from './atlas/atlas.js';
+import { isFlat, flatFrame } from './flat/flat.js';
 
 let lastFrameTime = 0;
 let lastUpdateTime = 0;
@@ -168,6 +169,13 @@ export function animate(currentTime) {
     // The guide (#159) and the Atlas (#185) cover the view: nothing moves or draws behind them
     if (isGuideOpen() || isAtlasOpen()) {
       lastUpdateTime = currentTime;
+      return;
+    }
+
+    // A flat mode draws on its own canvas over the 3D view, only when something changed; the 3D
+    // view waits behind it, drawing nothing (src/flat/, #210)
+    if (isFlat()) {
+      flatFrame(currentTime);
       return;
     }
 

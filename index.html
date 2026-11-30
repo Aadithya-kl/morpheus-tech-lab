@@ -33,6 +33,10 @@
       </div>
     </div>
   </div>
+  <!-- The flat view (src/flat/, #210): its canvas, made by view.js for its backend, over the 3D view -->
+  <div id="flat-stage" class="flat-stage" hidden>
+    <p id="flat-note" class="flat-note" role="status" hidden></p>
+  </div>
   <!-- Loading Overlay -->
   <div id="loading-overlay" class="hidden">
     <div class="loading-panel glass-panel">
@@ -372,6 +376,18 @@
             <button type="button" class="glass-button explore-small-button" data-cancel>Cancel</button>
           </div>
           </form>
+        </div>
+        <!-- The flat modes only (src/flat/, #210): the board, how near the view is, and what draws it -->
+        <div id="glass-info-flat" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Board</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Board box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Size</span><span id="flat-board-size" class="value">–</span></div>
+          <div class="info-line"><span class="label">Live cells</span><span id="flat-board-live" class="value">–</span></div>
+          <div class="info-line"><span class="label">Zoom</span><span id="flat-board-zoom" class="value">–</span></div>
+          <div class="info-line"><span class="label">Drawn with</span><span id="flat-board-drawn" class="value">–</span></div>
+          <p class="explore-popover-text explore-popover-quiet flat-help">Drag to pan, scroll or pinch to zoom. With the board focused, arrow keys pan, + and − zoom, and F fits it.</p>
+          <div class="explore-save-actions">
+            <button type="button" id="flat-fit" class="glass-button explore-small-button" title="Show the whole board (F, or a double-click)">Fit</button>
+          </div>
         </div>
         <!-- Explore only (src/explore/hud.js): what limits a run, the arena and the memory limit -->
         <div id="glass-info-limits" class="glass-display glass-display--compact">
@@ -1142,6 +1158,7 @@
   #glass-info-rules.glass-display--compact,
   #glass-info-sim.glass-display--compact,
   #glass-info-explore.glass-display--compact,
+  #glass-info-flat.glass-display--compact,
   #glass-info-contest.glass-display--compact,
   #glass-info-limits.glass-display--compact,
   #glass-info-simulation.glass-display--compact,
@@ -1160,6 +1177,7 @@
   #glass-info-rules .info-line,
   #glass-info-sim .info-line,
   #glass-info-explore .info-line,
+  #glass-info-flat .info-line,
   #glass-info-contest .info-line,
   #glass-info-limits .info-line {
     display: flex;
@@ -1178,6 +1196,7 @@
   #glass-info-rules .label,
   #glass-info-sim .label,
   #glass-info-explore .label,
+  #glass-info-flat .label,
   #glass-info-contest .label,
   #glass-info-limits .label {
     color: var(--color-info-display-text);
@@ -1189,6 +1208,7 @@
   #glass-info-rules .value,
   #glass-info-sim .value,
   #glass-info-explore .value,
+  #glass-info-flat .value,
   #glass-info-contest .value,
   #glass-info-limits .value {
     font-size: 16px;
@@ -2558,6 +2578,64 @@
   body.mode-explore #glass-info-limits {
     display: block;
   }
+  /* ==== The flat modes (src/flat/, #210) ==== */
+  /* The stage covers the 3D view, under the HUD, the control bar and the top buttons; its canvas
+     fills it, and takes drags, the wheel and the keys */
+  .flat-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: var(--color-background);
+  }
+  .flat-stage[hidden] {
+    display: none;
+  }
+  .flat-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  .flat-canvas.is-dragging {
+    cursor: grabbing;
+  }
+  .flat-canvas:focus-visible {
+    outline: 2px solid rgba(120, 180, 255, 0.8);
+    outline-offset: -2px;
+  }
+  .flat-note {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: min(420px, calc(100vw - 32px));
+    margin: 0;
+    color: var(--color-info-display-text);
+    text-align: center;
+  }
+  #glass-info-flat {
+    display: none;
+  }
+  body.mode-flat #glass-info-flat {
+    display: block;
+  }
+  #glass-info-flat .flat-help {
+    max-width: 210px;
+    margin: 6px 0;
+  }
+  /* A flat mode has no grid, seed or rules to set yet, no run to play, and no 3D view to turn */
+  body.mode-flat #glass-info-sim,
+  body.mode-flat #glass-info-simulation,
+  body.mode-flat #additional-controls-wrapper {
+    display: none;
+  }
+  body.mode-flat #playPauseButton,
+  body.mode-flat #stepButton,
+  body.mode-flat #reverseButton {
+    opacity: 0.35;
+    pointer-events: none;
+  }
   body.mode-explore #restartButton {
     display: flex;
   }
@@ -2809,23 +2887,28 @@
      inset, a green title where the settings' titles are orange, and its figures in white, with
      digits that line up as they change */
   #glass-info-mode .hud-mode-children > #glass-info-explore,
+  #glass-info-mode .hud-mode-children > #glass-info-flat,
   #glass-info-mode .hud-mode-children > #glass-info-contest {
     background: rgba(0, 0, 0, 0.3);
     box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35);
   }
   #glass-info-explore > .box-title,
   #glass-info-explore > .box-title .hud-collapse,
+  #glass-info-flat > .box-title,
+  #glass-info-flat > .box-title .hud-collapse,
   #glass-info-contest > .box-title,
   #glass-info-contest > .box-title .hud-collapse {
     color: rgba(130, 215, 160, 0.9);
   }
   #glass-info-explore .info-line .value,
+  #glass-info-flat .info-line .value,
   #glass-info-contest .info-line .value {
     color: #e8edf3;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   #glass-info-explore .info-line .label,
+  #glass-info-flat .info-line .label,
   #glass-info-contest .info-line .label {
     opacity: 0.8;
   }
