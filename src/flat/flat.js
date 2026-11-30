@@ -7,13 +7,16 @@
 //
 // The run lives in a Web Worker (run.worker.js, loop.js), which keeps what it needs to go
 // backward (history.js) and posts frames; the page draws the latest one and fills the HUD's
-// boxes. Its settings, state.flat, come from the Board box's popover (hud.js).
+// boxes. Its settings, state.flat, come from the Board box's popover (hud.js). Paint pauses the
+// run and opens the paint panel (painter.js) on the board shown; Use starts a new run from the
+// painted board, in the same view.
 
 import { state } from '../state.js';
 import { FlatView } from './view.js';
 import { wordsPerRow } from './board.js';
 import { isFlatMode } from './modes.js';
-import { defaultSetup, seedBoard, seedText } from './setup.js';
+import { defaultSetup, seedBoard, seedText, patternSeed, withSeed } from './setup.js';
+import { openPainter, closePainter, isPainting, painterFrame, painterViewChanged } from './painter.js';
 import { ruleText } from './rules.js';
 import { initFlatHud } from './hud.js';
 import { holdWidth, countWidth } from '../readouts.js';
@@ -48,7 +51,12 @@ export async function startFlat() {
   document.getElementById('loading-overlay')?.classList.add('hidden');
   showSetup(state.flat);
 
-  const view = new FlatView(stage, { onChange: showZoom });
+  const view = new FlatView(stage, {
+    onChange: (v) => {
+      showZoom(v);
+      painterViewChanged();
+    },
+  });
   session.view = view;
   const kind = await view.start({ gpu: Boolean(state.gpuCompute) });
   if (session.view !== view) return; // the mode was left, or started again, while the GPU was asked
@@ -65,9 +73,16 @@ export async function startFlat() {
     note(err.message);
     return;
   }
-  session.board = seed;
   note(null);
+  startRun(seed);
+}
 
+// A new run in a fresh Worker, from `seed` with state.flat's settings, paused at generation 0
+function startRun(seed) {
+  session.worker?.terminate();
+  session.frame = null;
+  session.status = null;
+  session.board = seed;
   const worker = new Worker(new URL('./run.worker.js', import.meta.url), { type: 'module' });
   session.worker = worker;
   worker.onmessage = (event) => receive(event.data);
@@ -78,8 +93,32 @@ export async function startFlat() {
   worker.postMessage({ type: 'start', width, height, edge, rules, words }, [words.buffer]);
 }
 
+/** Paint, in the Board box: pauses the run and opens the paint panel on the board shown. */
+export function openFlatPaint() {
+  if (!session.view || !session.board || isPainting()) return;
+  send({ type: 'pause' });
+  openPainter({
+    view: session.view,
+    board: session.board,
+    setup: state.flat,
+    generation: session.status?.generation ?? 0,
+    onUse: (board, rules, name) => {
+      // The painted board is the seed now: Restart and the Board popover come back to it
+      state.flat = withSeed(state.flat, patternSeed(board, name), rules);
+      showSetup(state.flat);
+      const seed = seedBoard(state.flat);
+      session.view?.setBoard(seed);
+      startRun(seed);
+    },
+    onClose: () => {
+      if (session.view && session.board) session.view.setBoard(session.board);
+    },
+  });
+}
+
 /** Ends the mode: the run's Worker, the view and its canvas go, and the stage hides. */
 export function stopFlat() {
+  closePainter({ quiet: true });
   session.worker?.terminate();
   session.worker = null;
   session.frame = null;
@@ -100,8 +139,9 @@ export function flatFrame() {
   if (frame && session.board && session.view) {
     session.frame = null;
     session.board.words.set(frame.words);
-    session.view.setBoard(session.board);
+    if (!isPainting()) session.view.setBoard(session.board); // while painting, the view shows the painted board
   }
+  painterFrame();
   session.view?.frame();
 }
 
@@ -115,13 +155,14 @@ export function fitFlat() {
 
 /** Play or pause, in the control bar's direction. */
 export function flatTogglePlay() {
+  if (isPainting()) return; // the run waits while the board is painted
   if (session.status?.playing) send({ type: 'pause' });
   else send({ type: 'play', direction: state.isReversing ? -1 : 1 });
 }
 
 /** One generation, in the control bar's direction, while paused. */
 export function flatStep() {
-  if (!session.status?.playing) send({ type: 'step', direction: state.isReversing ? -1 : 1 });
+  if (!session.status?.playing && !isPainting()) send({ type: 'step', direction: state.isReversing ? -1 : 1 });
 }
 
 /** The direction changed: a playing run turns round. */
@@ -131,12 +172,12 @@ export function flatDirectionChanged() {
 
 /** Back to generation 0, paused: the control bar's Restart. */
 export function flatRestart() {
-  send({ type: 'seek', generation: 0 });
+  if (!isPainting()) send({ type: 'seek', generation: 0 });
 }
 
 /** The Run box's scrub bar: a generation reached so far. */
 export function flatSeek(generation) {
-  send({ type: 'seek', generation });
+  if (!isPainting()) send({ type: 'seek', generation });
 }
 
 /** The speed slider. */

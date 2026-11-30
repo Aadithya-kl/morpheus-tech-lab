@@ -12,7 +12,8 @@
   gap: 10px;
 }
 body.company-modal-open .top-actions,
-body.seed-editor-open .top-actions {
+body.seed-editor-open .top-actions,
+body.flat-painting .top-actions {
   display: none;
 }
 /* Above the guide's backdrop while it is open, so Guide (pressed) can close it */

@@ -2,12 +2,13 @@
 //
 // Game of Life 2D's HUD (#212): the Board box's gear opens its popover (the board's size, its
 // edge, the rule and the seed), whose Apply starts a new run with them; the Run box's scrub bar
-// goes to any generation the run has reached. The popover opens through explore/popover.js, as
+// goes to any generation the run has reached. A seed painted or imported (#214) stays on the
+// popover's list, as Your pattern, until another seed is applied. The popover opens through explore/popover.js, as
 // every HUD popover does.
 
 import { state } from '../state.js';
 import { openPopover, closePopover, isPopoverOpen, placeOpenPopover } from '../explore/popover.js';
-import { readSetup, SEEDS, MAX_SIDE } from './setup.js';
+import { readSetup, SEEDS, MAX_SIDE, PATTERN } from './setup.js';
 import { MIN_SIDE } from './life.js';
 import { ruleText } from './rules.js';
 // flat.js imports this module too; each only calls the other's functions after both have loaded
@@ -29,7 +30,6 @@ export function initFlatHud(options) {
   wired = true;
 
   const seed = byId('flat-seed');
-  seed.replaceChildren(...SEEDS.map(({ key, name }) => Object.assign(document.createElement('option'), { value: key, textContent: name })));
   for (const id of ['flat-width-hint', 'flat-height-hint']) setText(id, `${MIN_SIDE} - ${MAX_SIDE.toLocaleString('en')}`);
   const error = popover.querySelector('.explore-error');
 
@@ -58,7 +58,7 @@ export function initFlatHud(options) {
         rule: byId('flat-rule').value,
         seed: seed.value,
         density: byId('flat-density').value,
-      }, Math.floor(Math.random() * 2 ** 31)); // a new soup on every Apply
+      }, Math.floor(Math.random() * 2 ** 31), state.flat); // a new soup on every Apply
     } catch (err) {
       showError(error, err.message);
       placeOpenPopover();
@@ -85,15 +85,28 @@ function fill() {
   byId('flat-edge-wrap').checked = setup.edge === 'wrap';
   byId('flat-edge-walls').checked = setup.edge === 'walls';
   byId('flat-rule').value = ruleText(setup.rules);
+  // The seeds, and the visitor's own pattern first while it is the seed
+  const options = SEEDS.map(({ key, name }) => Object.assign(document.createElement('option'), { value: key, textContent: name }));
+  if (setup.seed.key === PATTERN) {
+    options.unshift(Object.assign(document.createElement('option'), { value: PATTERN, textContent: `Your pattern: ${setup.seed.name}` }));
+  }
+  byId('flat-seed').replaceChildren(...options);
   byId('flat-seed').value = setup.seed.key;
   byId('flat-density').value = String(setup.seed.key === 'random' ? setup.seed.density : 0.25);
   showSeed();
 }
 
 function showSeed() {
-  const kind = SEEDS.find((s) => s.key === byId('flat-seed').value);
+  const key = byId('flat-seed').value;
+  const kind = SEEDS.find((s) => s.key === key);
   byId('flat-density-row').hidden = kind?.key !== 'random';
-  setText('flat-seed-about', kind?.about ?? '');
+  setText('flat-seed-about', key === PATTERN ? patternAbout(state.flat.seed) : kind?.about ?? '');
+}
+
+function patternAbout({ pattern, count }) {
+  const n = count.toLocaleString('en');
+  if (!pattern) return 'The board you painted, with no live cells. Paint, in this box, changes it.';
+  return `The pattern you painted or imported: ${n} ${count === 1 ? 'cell' : 'cells'} in a ${pattern.width} × ${pattern.height} box. On a board of another size it goes in the middle. Paint, in this box, changes it.`;
 }
 
 function showError(el, text) {

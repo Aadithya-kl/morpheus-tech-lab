@@ -70,11 +70,14 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          and that every animation draws (steps.test.js); atlas/ checks the Atlas's counts by brute
                          force, against Packard and Wolfram's table and an independent computation (counts.test.js),
                          and its paper's markup, citations, links and printed numbers (paper.test.js);
-                         flat/ checks the flat board's bit layout (board.test.js), the flat view's camera:
+                         flat/ checks the flat board's bit layout, and copying, cropping and pasting boards
+                         (board.test.js), the flat view's camera:
                          fit, zoom about the pointer, pan and limits (camera.test.js), Game of Life 2D's engine
                          against the reference and published facts, and its rules (life.test.js), going
                          backward under any budget (history.test.js), the run loop on a fake clock
-                         (loop.test.js), and its settings and seeds (setup.test.js)
+                         (loop.test.js), its settings and seeds, a painted one included (setup.test.js),
+                         RLE read in and written out unchanged, and refused when it can't run (rle.test.js),
+                         and painting: each tool, undo and redo, and the stamps as published (paint.test.js)
 src/
   main.js                Boot: Game of Life 3D (unbounded) (startExplore()) by default, or initSimulation(); then animate()
   browser.js             detectBrowser(): the browser's name and version, from navigator.userAgentData or the
@@ -112,20 +115,31 @@ src/
   flat/                  The flat modes (#210): Game of Life 2D, on a board drawn flat
   flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
   flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(): the mode's life, its run's Worker and
-                         the HUD's readouts; the control bar's flatTogglePlay(), flatStep(), flatRestart(), etc.
-  flat/hud.js            The Board box's popover (size, edge, rule, seed), whose Apply starts a new run; the scrub bar
-  flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place() (no DOM; tested in Node)
+                         the HUD's readouts; the control bar's flatTogglePlay(), flatStep(), flatRestart(), etc.;
+                         openFlatPaint(): Paint, whose Use starts a new run from the painted board (#214)
+  flat/hud.js            The Board box's popover (size, edge, rule, seed, a painted one kept), whose Apply starts
+                         a new run; the scrub bar
+  flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place(), copyBoard(), forEachLive(),
+                         bounds(), crop(), paste() (no DOM; tested in Node)
+  flat/rle.js            readRle() and writeRle(): RLE, the text format of Life patterns, read as untrusted data,
+                         every count and size checked (no DOM; tested in Node)
+  flat/paint.js          PaintModel: painting a board, its history as the words each change touched; STAMPS,
+                         orient(), lines, boxes and outlines (no DOM; tested in Node)
+  flat/painter.js        The paint panel (#214): the tools on the flat view (FlatView.setTool()), the keys, the
+                         preview on a 2D canvas over the board, Import… and Export, copy and paste, Use and Cancel
   flat/rules.js          validateRules() (0 to 8, refuses B0), parseRule() and ruleText() for B…/S… (tested in Node)
   flat/life.js           LifeStepper: one generation of a board, 32 cells at a time, wrapping or walled (tested in Node)
   flat/reference.js      ReferenceLife: one byte a cell, counted one by one; what the tests check life.js against
   flat/history.js        FlatRun: a run that goes backward, from keyframes and the latest generations (tested in Node)
   flat/loop.js           FlatLoop: the Worker's loop and its messages: play either way, step, seek, rate, frames
   flat/run.worker.js     The Web Worker that serves one FlatLoop
-  flat/setup.js          The settings (state.flat): defaultSetup(), readSetup(), SEEDS, seedBoard() (tested in Node)
+  flat/setup.js          The settings (state.flat): defaultSetup(), readSetup(), SEEDS, seedBoard(), and a painted or
+                         imported seed, PATTERN: patternSeed(), withSeed() (tested in Node)
   flat/camera.js         FlatCamera: the middle of the view and pixels per cell; fit clear of the insets, zoom
                          about a point, pan, the limits; gridStrength() (no DOM; tested in Node)
   flat/view.js           FlatView: the canvas in #flat-stage, the backend (WebGPU or WebGL2), drag, wheel,
-                         pinch and keys, and drawing only when something changed
+                         pinch and keys, and drawing only when something changed; a tool, while painting, takes
+                         one pointer's drag
   flat/glRenderer.js     The WebGL2 backend: the board's words in an R32UI texture, one triangle, a fragment shader
   flat/gpuRenderer.js    The WebGPU backend: the words in a storage buffer, drawn by shaders/flatView.wgsl
   unbounded/             Game of Life 3D without edges, shown by Game of Life 3D (unbounded). Imports no `state`, so it runs
@@ -245,7 +259,8 @@ src/
                          the lab; ?page=<id>&wait leaves a page open, for a look or a screenshot
   explore/               The Game of Life 3D (unbounded) mode, called Explore until #116 (the code keeps `explore`): the unbounded engine on the page (#37)
   explore/explore.js     Starts and drives the run, the control bar's commands in Game of Life 3D (unbounded), the HUD box and notices
-                         (ships leaving, #103), and the save popover
+                         (ships leaving, #103), and the save popover; writeJsonFile() and writeTextFile(), which the
+                         seed editor and Game of Life 2D's Export write through
   explore/save.js        Save this generation (a result file with the generation's cells, as a contest entry is,
                          refused once a ship has left, #103), Save simulation (a seed and its rules) and
                          Save seed (its cells only, #130), and reading them back for Load simulation… and
@@ -341,7 +356,10 @@ src/
   handlers, and the speed slider, check `isFlat()` and send it commands; it posts frames, and
   `flatFrame()` draws the latest. Its settings live in `state.flat`, from `flat/setup.js`,
   replaced, never edited. Code that looks at the mode flags must check `isFlat()` first, as for
-  Explore: a flat mode clears all four.
+  Explore: a flat mode clears all four. Paint (`flat/painter.js`, #214) pauses the run and
+  paints a copy of the board shown; while it is open, `flatFrame()` draws the painted board, not
+  the run's frames, and the control bar's handlers do nothing. Use never edits the run: it puts
+  the board in `state.flat` as the seed and starts a new run, in a fresh Worker, in the same view.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -370,6 +388,10 @@ src/
 - **Game of Life 2D's engine gives exactly the reference's cells** (`flat/reference.js`), and a
   generation reached going backward is the one going forward made, bit for bit. Its boards are
   at least 3 a side, and B0 is refused there too.
+- **RLE comes from strangers** (`flat/rle.js`, #214): a pattern file or a paste is read only
+  through `readRle()`, which checks every count, size and character before it makes a board, and
+  never runs anything. A pattern written by `writeRle()` reads back the same, and reads in and
+  writes out unchanged; `test/flat/rle.test.js` holds both.
 - `Grid3D` index is `x + y*size + z*size²`. `data` and `active` must agree. Write through
   `set()`, or rebuild `active` after writing `data` directly (as the sandpile does).
 - Rule 30 has depth 1 and the sandpile lives in the `z = 0` plane, with heights capped at 255.

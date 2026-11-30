@@ -5,7 +5,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSetup, readSetup, seedBoard, seedText, SEEDS, MAX_SIDE, FlatSetupError } from '../../src/flat/setup.js';
+import { defaultSetup, readSetup, seedBoard, seedText, SEEDS, MAX_SIDE, FlatSetupError, PATTERN, patternSeed, withSeed } from '../../src/flat/setup.js';
+import { Board, place } from '../../src/flat/board.js';
+import { parseRle, PATTERNS } from '../../src/guide/automata.js';
 import { RuleError } from '../../src/flat/rules.js';
 import { LifeStepper } from '../../src/flat/life.js';
 
@@ -66,4 +68,37 @@ test('the default settings make a run', () => {
   assert.doesNotThrow(() => new LifeStepper({ width: setup.width, height: setup.height, rules: setup.rules, edge: setup.edge }));
   assert.equal(seedText(setup.seed), 'Random soup, 25%');
   assert.equal(seedText({ key: 'acorn' }), 'Acorn');
+});
+
+test('a painted pattern is a seed: in place on its own board, in the middle of another', () => {
+  const painted = new Board(200, 120);
+  place(painted, parseRle(PATTERNS.glider), 7, 90);
+  place(painted, parseRle(PATTERNS.blinker), 20, 100);
+  const seed = patternSeed(painted, 'Painted');
+  assert.equal(seed.key, PATTERN);
+  assert.deepEqual([seed.pattern.width, seed.pattern.height, seed.count], [16, 11, 8]);
+  assert.equal(seedText(seed), 'Painted, 8 cells');
+
+  const setup = withSeed(readSetup(FIELDS, 1), seed);
+  assert.ok(Object.isFrozen(setup));
+  assert.deepEqual(seedBoard(setup).words, painted.words);
+  // Kept by the popover's fields, on a board of another size, where it goes in the middle
+  const smaller = readSetup({ ...FIELDS, width: '50', height: '40', seed: PATTERN }, 2, setup);
+  assert.equal(smaller.seed, seed);
+  const board = seedBoard(smaller);
+  assert.equal(board.count(), 8);
+  assert.equal(board.get(17 + 1, 14), 1); // the glider's top cell, the 16 × 11 box at (17, 14)
+  // A board too small for it, or a pattern seed when there is none, is refused
+  assert.throws(() => readSetup({ ...FIELDS, width: '15', seed: PATTERN }, 2, setup), (err) => err instanceof FlatSetupError && /16 × 11/.test(err.message));
+  assert.throws(() => readSetup({ ...FIELDS, seed: PATTERN }, 2, defaultSetup()), FlatSetupError);
+  assert.throws(() => readSetup({ ...FIELDS, seed: PATTERN }, 2), FlatSetupError);
+  // Rules can come with it, from an imported file
+  assert.deepEqual(withSeed(setup, seed, { birth: [3, 6], survival: [2, 3] }).rules, { birth: [3, 6], survival: [2, 3] });
+});
+
+test('an empty board is a seed too', () => {
+  const seed = patternSeed(new Board(30, 30), 'Painted');
+  assert.equal(seed.pattern, null);
+  assert.equal(seedText(seed), 'Painted, 0 cells');
+  assert.equal(seedBoard(withSeed(readSetup(FIELDS, 1), seed)).count(), 0);
 });

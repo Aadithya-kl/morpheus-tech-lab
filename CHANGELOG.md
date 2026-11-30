@@ -21,6 +21,13 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   thread, 32 cells at a time: on one core, about 5,000 generations a second on a 1,024² board
   and 300 on a 4,096² one. It keeps enough of the run to step and play it backwards, and the Run
   box's scrub bar goes to any generation it has reached; Restart goes back to generation 0.
+- Painting seeds in Game of Life 2D (#214): Paint…, in the Board box, pauses the run and opens a
+  panel to draw and erase cells, draw lines and rectangles, fill a selection at random or clear
+  it, and stamp a glider, a lightweight spaceship, the R-pentomino or Gosper's glider gun, turned
+  and mirrored, with undo and redo. Patterns go out and come in as RLE, the text format Life
+  programs share: Export saves the board with its rule, Import opens a pattern and its rule, and
+  Ctrl+C and Ctrl+V copy and paste. Use makes the painted board the seed, which Restart and the
+  Board popover keep.
 
 ## [1.10.1] — 2026-11-27
 

@@ -14,7 +14,7 @@ import { PRIVACY_POLICY } from "./contests/submit.js";
 import { initGuide, isGuideOpen, closeGuide } from "./guide/guide.js";
 import { initAtlas, openAtlas } from "./atlas/atlas.js";
 import { holdWidth, countWidth } from "./readouts.js";
-import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat, flatTogglePlay, flatStep, flatDirectionChanged, flatRestart } from "./flat/flat.js";
+import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat, openFlatPaint, flatTogglePlay, flatStep, flatDirectionChanged, flatRestart } from "./flat/flat.js";
 
 
 // Helper functions for updating displays (must be outside initControls to be accessible from resetControlsUI)
@@ -375,9 +375,11 @@ export function initControls() {
   if (saveCancel) saveCancel.onclick = closeSave;
   // Explore only: the gears in the HUD boxes' titles and their popovers, whose Apply restarts the run
   initHud({ restart: restartExplore });
-  // The flat modes only: Fit frames the whole board
+  // The flat modes only: Fit frames the whole board; Paint opens the paint panel (#214)
   const flatFit = document.getElementById("flat-fit");
   if (flatFit) flatFit.onclick = fitFlat;
+  const flatPaint = document.getElementById("flat-paint-open");
+  if (flatPaint) flatPaint.onclick = openFlatPaint;
 
   updateStepButtonVisibility();
 

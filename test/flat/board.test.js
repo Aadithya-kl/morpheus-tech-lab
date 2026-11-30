@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Board, wordsPerRow, place } from '../../src/flat/board.js';
+import { Board, wordsPerRow, place, copyBoard, forEachLive, bounds, crop, paste } from '../../src/flat/board.js';
 import { parseRle, PATTERNS } from '../../src/guide/automata.js';
 
 test('a row takes one word per 32 cells, rounded up', () => {
@@ -58,4 +58,35 @@ test('a pattern goes on whole, or not at all', () => {
   assert.equal(board.get(3, 3), 1); // .o. at the top
   assert.throws(() => place(board, glider, 8, 8), RangeError);
   assert.equal(board.count(), 5);
+});
+
+test('the live cells come row by row, left to right, bit 31 included', () => {
+  const board = new Board(70, 4);
+  const cells = [[31, 0], [0, 1], [32, 1], [69, 1], [63, 3], [64, 3]];
+  for (const [x, y] of cells) board.set(x, y, 1);
+  const seen = [];
+  forEachLive(board, (x, y) => seen.push([x, y]));
+  assert.deepEqual(seen, cells);
+});
+
+test("bounds is the live cells' box, and crop and paste carry cells between boards", () => {
+  const board = new Board(100, 20);
+  assert.equal(bounds(board), null);
+  place(board, parseRle(PATTERNS.gosperGun), 30, 6);
+  assert.deepEqual(bounds(board), { x: 30, y: 6, width: 36, height: 9 });
+  const gun = crop(board, bounds(board));
+  assert.deepEqual([gun.width, gun.height, gun.count()], [36, 9, 36]);
+  const again = new Board(100, 20);
+  paste(again, gun, 30, 6);
+  assert.deepEqual(again.words, board.words);
+  // Off the board: refused, unless the board wraps, when the cells come round
+  assert.throws(() => paste(new Board(100, 20), gun, 70, 0), RangeError);
+  const torus = new Board(40, 10);
+  paste(torus, gun, 20, 5, { wrap: true });
+  assert.equal(torus.count(), 36);
+  for (const [x, y] of parseRle(PATTERNS.gosperGun)) assert.equal(torus.get((20 + x) % 40, (5 + y) % 10), 1);
+  const copy = copyBoard(board);
+  assert.deepEqual(copy.words, board.words);
+  copy.set(0, 0, 1);
+  assert.equal(board.get(0, 0), 0);
 });

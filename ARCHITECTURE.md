@@ -28,7 +28,8 @@ local storage: whether GPU compute is on.
  │   └ in the unbounded mode: explore.exploreFrame() ──► explore/view.js        │
  │   └ in a flat mode: flat.flatFrame() ──► flat/view.js, on its own canvas:    │
  │     WebGPU (shaders/flatView.wgsl) or WebGL2, the board's words as they are; │
- │     the run: flat/run.worker (loop, history, life), its frames back          │
+ │     the run: flat/run.worker (loop, history, life), its frames back;         │
+ │     Paint: flat/painter.js over the view (paint.js, rle.js); Use: new run    │
  │                                                                              │
  │ main.js opens Game of Life 3D (unbounded): hud.startFromSetup() ─►           │
  │   startExplore() ── unbounded/                                               │
@@ -89,6 +90,16 @@ K generations under a byte budget (thinning as K doubles, as `unbounded/keyframe
 the latest generations it passed through; a generation in neither is rebuilt forward from the
 keyframe before it. The page sends play, pause, step, seek and rate, and draws the latest frame
 the Worker posts, at most about 60 a second.
+
+**Painting** (`src/flat/`, #214): Paint, in the Board box, pauses the run and opens the paint
+panel (`painter.js`) on the board shown. `PaintModel` (`paint.js`) holds a copy of the board and
+its history: draw and erase, lines, rectangles, filling a selection at random or clearing it, and
+stamps turned and flipped. Each change keeps only the words it touched, before and after, so
+undo costs bytes in proportion to what changed, not a board a step. While the panel is open the
+view hands one pointer's drag to the panel's tool (`FlatView.setTool()`), and a 2D canvas over
+the board shows what a drag would do. Use makes the painted board the seed (`patternSeed()`, in
+`state.flat`), and starts a new run from it in a fresh Worker, in the same view. Patterns come in
+and go out as RLE (`rle.js`), the text format Life programs share, and through the clipboard.
 
 **Unbounded world** (`src/unbounded/`, shown by the Game of Life 3D (unbounded) mode): Game of Life 3D without edges.
 Space is divided into chunks of 16³ cells (8³ or 32³ also work), held in a `Map` from chunk
@@ -445,6 +456,13 @@ backward, and keeping every generation is the `size³ × generations` cost the p
 pay; so the run keeps a keyframe every K generations and the latest ones, and rebuilds forward.
 A rebuild keeps the generations it passes, so playing backward costs about one forward step a
 generation. The engine is deterministic, so a rebuilt generation is the same, bit for bit.
+
+**A painted seed starts a new run (#214).** Life can't be run backward, so a board painted at
+generation N has no past: Use makes it generation 0 of a new run, rather than splicing it into
+the old one, and the run's history stays the simple thing #212 made it. The pattern is kept in the
+settings, cropped to its live cells, so Restart and the Board popover come back to it. Export
+writes the whole board, its empty margins included, so Import puts every cell back where it was;
+RLE files come from strangers, so `readRle()` checks every count and size before it makes a board.
 
 **The Atlas's numbers are computed, not typed (#186).** Every count the paper prints comes from
 `atlas/counts.js` as the paper loads, so its words and its numbers can't drift apart, and the
