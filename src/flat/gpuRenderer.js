@@ -2,8 +2,8 @@
 //
 // The flat view's WebGPU backend (#211), on the lab's one GPUDevice (src/gpu/device.js). The
 // board's words go into a storage buffer as they are, and src/shaders/flatView.wgsl draws them:
-// the same picture as the WebGL2 backend. Game of Life 2D's GPU path (#213) will draw from the
-// buffer its compute shader writes, so nothing needs to come back to the CPU to be shown.
+// the same picture as the WebGL2 backend. Game of Life 2D's GPU path (#213) draws from the
+// buffer its compute shader wrote last (useBuffer()), so nothing comes back to the CPU to be shown.
 
 import shaderSource from '../shaders/flatView.wgsl?raw';
 
@@ -39,6 +39,15 @@ export function createGpuRenderer(canvas, device, palette) {
   let wordsBuffer = null;
   let bindGroup = null;
   let board = null; // the board's size: {width, height, stride}
+  const groups = new Map(); // a compute engine's buffer → its bind group, made once
+
+  const groupFor = (buffer) => device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: paramsBuffer } },
+      { binding: 1, resource: { buffer } },
+    ],
+  });
 
   return {
     kind: 'webgpu',
@@ -53,16 +62,25 @@ export function createGpuRenderer(canvas, device, palette) {
       if (!wordsBuffer || wordsBuffer.size !== bytes) {
         wordsBuffer?.destroy();
         wordsBuffer = device.createBuffer({ label: 'flat view board', size: Math.max(4, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-        bindGroup = device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: { buffer: paramsBuffer } },
-            { binding: 1, resource: { buffer: wordsBuffer } },
-          ],
-        });
       }
+      bindGroup = groupFor(wordsBuffer);
       device.queue.writeBuffer(wordsBuffer, 0, next.words);
       board = { width: next.width, height: next.height, stride: next.stride };
+    },
+
+    /**
+     * Draws from `buffer`, a board's words already on this device: the one Game of Life 2D's GPU
+     * engine wrote last. Nothing is copied.
+     * @param {GPUBuffer} buffer
+     * @param {{width: number, height: number, stride: number}} shape
+     */
+    useBuffer(buffer, shape) {
+      if (!groups.has(buffer)) {
+        if (groups.size >= 4) groups.clear(); // a new run's buffers: the old ones' groups go
+        groups.set(buffer, groupFor(buffer));
+      }
+      bindGroup = groups.get(buffer);
+      board = { width: shape.width, height: shape.height, stride: shape.stride };
     },
 
     /** Draws one frame. @param {{width: number, height: number, x: number, y: number, scale: number, gridAlpha: number}} frame - device pixels */

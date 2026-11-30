@@ -28,6 +28,12 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   programs share: Export saves the board with its rule, Import opens a pattern and its rule, and
   Ctrl+C and Ctrl+V copy and paste. Use makes the painted board the seed, which Restart and the
   Board popover keep.
+- Game of Life 2D on the GPU (#213): with the GPU toggle on and WebGPU in the browser, the board
+  computes on the GPU and the view draws straight from what it computed, with nothing coming
+  back to the CPU but a few numbers. On one test machine, flat out: about 42,000 generations a
+  second on a 1,024² board, 6,000 on 4,096² and 1,700 on 8,192², against about 3,600 and 200 on
+  the CPU. Stepping and playing backward work as on the CPU, and the Run box says where the
+  board computes. If the GPU fails or is lost, the run carries on on the CPU.
 
 ## [1.10.1] — 2026-11-27
 

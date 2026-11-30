@@ -24,7 +24,7 @@ const CPU_ONLY_MODES = { sineWave: 'Sine Wave', sandpile: 'Abelian Sandpile' };
 let elements = null;
 let onFlatChange = () => {};
 
-/** Calls `listener()` when the toggle changes in a flat mode, whose board then draws on the new choice at once. */
+/** Calls `listener()` when the toggle changes in a flat mode, whose board then computes and draws on the new choice at once. */
 export function onFlatComputeChange(listener) {
   onFlatChange = listener;
 }
@@ -85,8 +85,8 @@ export function updateComputeControl() {
   badge.textContent = checking ? '…' : onGpu ? 'GPU' : 'CPU';
   status.textContent = checking
     ? 'Checking for a GPU.'
-    : isFlatMode(state.simulationMode) // no run yet (#212): the toggle picks what draws the board
-      ? `The board draws with ${onGpu ? 'WebGPU' : 'WebGL2'}.`
+    : isFlatMode(state.simulationMode) // the toggle picks where the board computes and draws, at once (#213)
+      ? (onGpu ? 'The board computes on the GPU and draws with WebGPU.' : 'The board computes on the CPU and draws with WebGL2.')
       : `The next run computes on the ${onGpu ? 'GPU' : 'CPU'}.`;
   popover.textContent = reason ?? '';
   if (!reason) hidePopover();
@@ -96,7 +96,7 @@ export function updateComputeControl() {
 function unavailableReason() {
   if (state.simulationMode === 'contests') {
     return 'The contests run on the CPU, in a background thread (a Web Worker), so every entrant runs the same engine: Season 0 is CPU-only. '
-      + 'GPU compute covers Game of Life 3D (bounded) and Rule 30.';
+      + 'GPU compute covers Game of Life 3D (bounded), Rule 30 and Game of Life 2D.';
   }
   if (state.simulationMode === 'explore') {
     return 'Game of Life 3D (unbounded) runs on the CPU, in a background thread (a Web Worker), so the page stays responsive however hard it works. '
@@ -107,7 +107,7 @@ function unavailableReason() {
   if (hardware) return hardware;
   if (!gpuModeOf(state)) {
     const mode = CPU_ONLY_MODES[state.simulationMode] ?? 'This mode';
-    return `${mode} runs on the CPU only. GPU compute covers Game of Life 3D (bounded) and Rule 30.`;
+    return `${mode} runs on the CPU only. GPU compute covers Game of Life 3D (bounded), Rule 30 and Game of Life 2D.`;
   }
   return null;
 }
