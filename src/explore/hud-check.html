@@ -455,6 +455,12 @@
       press('flat-change-board');
       ok(isOpen('flat-board-popover') && fits('flat-board-popover') && visible('flat-rule30-3d') && !visible('flat-rule') && !visible('flat-view-row'), 'Its Board popover has 3D and no rule; the view waits for 3D');
       ok(text('flat-height-label') === 'Rows shown' && el('flat-width').value === '1024', "In 1D the height is the rows shown");
+      {
+        // Apply and Cancel must be on screen and take a pointer: hiding Paint once hid them too
+        const apply = el('flat-board-popover').querySelector('[type="submit"]').getBoundingClientRect();
+        const at = doc.elementFromPoint(apply.x + apply.width / 2, apply.y + apply.height / 2);
+        ok(apply.width > 0 && at?.type === 'submit' && visible('flat-board-popover') && !!el('flat-board-popover').querySelector('[data-cancel]').getClientRects().length, 'Its Apply and Cancel show, and Apply takes a click');
+      }
       check('flat-rule30-3d', true);
       ok(visible('flat-view-row') && el('flat-view-flat').checked && el('flat-width').value === '512' && text('flat-height-label') === 'Height', "3D on brings the 2D variant's own board, flat or stacked in 3D");
       check('flat-view-stacked', true);

@@ -384,7 +384,7 @@
           <div class="info-line"><span class="label">Edge</span><span id="flat-board-edge" class="value">–</span></div>
           <div class="info-line"><span class="label">Rule</span><span id="flat-board-rule" class="value">–</span></div>
           <div class="info-line"><span class="label">Seed</span><span id="flat-board-seed" class="value">–</span></div>
-          <div class="explore-save-actions">
+          <div id="flat-paint-actions" class="explore-save-actions">
             <button type="button" id="flat-paint-open" class="glass-button explore-small-button" aria-haspopup="dialog" aria-controls="flat-paint" title="Pause, and paint the board: draw, erase, stamp patterns, import or export RLE">Paint…</button>
           </div>
           <p id="flat-seed-help" class="explore-popover-text explore-popover-quiet flat-seed-help" hidden>Click a cell in the top row, while it is generation 0, to switch it in the seed.</p>
@@ -4983,7 +4983,7 @@
     pointer-events: none;
   }
   /* Rule 30 (#215) has no Paint: Rule 30 (1D)'s seed row takes clicks, a pointer over it */
-  body[data-mode="rule30"] #glass-info-flat .explore-save-actions {
+  body[data-mode="rule30"] #flat-paint-actions {
     display: none;
   }
   .flat-canvas.is-seed-row:not(.is-dragging) {
