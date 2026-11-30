@@ -4955,6 +4955,10 @@
   body.flat-painting #company-brand {
     display: none !important;
   }
+  /* The HUD's boxes let clicks through to the view behind them; Paint, in the Board box, takes its own */
+  #flat-paint-open {
+    pointer-events: auto;
+  }
   .flat-paint-overlay {
     position: absolute;
     inset: 0;
