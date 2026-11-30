@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board } from '../../src/flat/board.js';
 import { LifeStepper } from '../../src/flat/life.js';
-import { FlatRun } from '../../src/flat/history.js';
+import { FlatRun, CpuEngine } from '../../src/flat/history.js';
 import { CONWAY } from '../../src/flat/rules.js';
 import { seededRandom } from '../../src/guide/automata.js';
 
@@ -101,3 +101,64 @@ test('the seed is copied, so changing it later changes nothing', () => {
   run.goTo(0);
   assert.deepEqual(run.board.words, before);
 });
+
+// An engine like the GPU's (#213): its keyframes arrive later than they are taken, and its kept
+// copies are tokens into storage it reuses, so a dropped token's copy is overwritten
+class LateEngine extends CpuEngine {
+  constructor(options) {
+    super(options);
+    this.waiting = [];
+    this.slots = [];
+    this.free = [];
+  }
+
+  capture() {
+    const frame = { words: null };
+    this.waiting.push([frame, this.board.words.slice()]);
+    return frame;
+  }
+
+  // The keyframes taken so far arrive
+  arrive() {
+    for (const [frame, words] of this.waiting) frame.words = words;
+    this.waiting = [];
+  }
+
+  keep() {
+    const slot = this.free.length ? this.free.pop() : this.slots.length;
+    this.slots[slot] = this.board.words.slice();
+    return slot;
+  }
+
+  restore(slot) {
+    this.board.words.set(this.slots[slot]);
+  }
+
+  drop(slot) {
+    this.free.push(slot);
+  }
+}
+
+for (const edge of ['wrap', 'walls']) {
+  test(`keyframes that arrive late, and kept copies reused, still give every generation again (${edge})`, () => {
+    const seed = soup(11);
+    const expected = truth(seed, edge, 200);
+    let engine;
+    const run = new FlatRun({
+      seed, rules: CONWAY, edge, keyframeBytes: 8 * FRAME, recentBytes: 3 * FRAME, every: 4,
+      engine: (options) => (engine = new LateEngine(options)),
+    });
+    const random = seededRandom(13);
+    for (let i = 0; i < 80; i++) {
+      const target = Math.floor(random() * 201);
+      run.goTo(target);
+      assert.deepEqual(run.board.words, expected[target], `jump ${i} to ${target}`);
+      if (i % 3 === 0) engine.arrive(); // some arrive in between, some not yet
+    }
+    for (let g = run.generation; g > 0; g--) {
+      run.back();
+      assert.deepEqual(run.board.words, expected[g - 1], `back to ${g - 1}`);
+    }
+    assert.ok(run.recent.size <= run.recentLimit);
+  });
+}

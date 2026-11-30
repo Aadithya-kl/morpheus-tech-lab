@@ -109,9 +109,10 @@ src/
   gpu/device.js          WebGPU status ('ready', 'no-webgpu', 'no-adapter', 'device-failed') and the one GPUDevice
   gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D) on the GPU: evolveOnGpu() yields each generation
   gpu/computeControl.js  The GPU compute toggle: its GPU/CPU badge, the remembered choice, the "why not" popover
-  gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's
-  shaders/*.wgsl         The WGSL shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D), compute; flatView.wgsl,
-                         the flat view's draw
+  gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's;
+                         compareFlatGpuWithCpu() and compareFlatAll() for Game of Life 2D, forward and backward
+  shaders/*.wgsl         The WGSL shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D), life2d.wgsl (Game of Life
+                         2D's step and live count), compute; flatView.wgsl, the flat view's draw
   flat/                  The flat modes (#210): Game of Life 2D, on a board drawn flat
   flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
   flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(): the mode's life, its run's Worker and
@@ -130,9 +131,13 @@ src/
   flat/rules.js          validateRules() (0 to 8, refuses B0), parseRule() and ruleText() for B…/S… (tested in Node)
   flat/life.js           LifeStepper: one generation of a board, 32 cells at a time, wrapping or walled (tested in Node)
   flat/reference.js      ReferenceLife: one byte a cell, counted one by one; what the tests check life.js against
-  flat/history.js        FlatRun: a run that goes backward, from keyframes and the latest generations (tested in Node)
-  flat/loop.js           FlatLoop: the Worker's loop and its messages: play either way, step, seek, rate, frames
-  flat/run.worker.js     The Web Worker that serves one FlatLoop
+  flat/history.js        FlatRun: a run that goes backward, from keyframes and the latest generations, over an
+                         engine: CpuEngine, or the GPU's, whose keyframes arrive late (tested in Node)
+  flat/gpuEngine.js      GpuEngine (#213): the cells in two GPU buffers stepped by shaders/life2d.wgsl, the recent
+                         generations in a GPU ring, keyframes and the live count read back; batches sized to the GPU
+  flat/loop.js           FlatLoop: the run's loop and its messages: play either way, step, seek, rate, frames; in
+                         the Worker on the CPU, on the page on the GPU, waiting for the GPU between turns
+  flat/run.worker.js     The Web Worker that serves one FlatLoop, on the CPU
   flat/setup.js          The settings (state.flat): defaultSetup(), readSetup(), SEEDS, seedBoard(), and a painted or
                          imported seed, PATTERN: patternSeed(), withSeed() (tested in Node)
   flat/camera.js         FlatCamera: the middle of the view and pixels per cell; fit clear of the insets, zoom
@@ -141,7 +146,8 @@ src/
                          pinch and keys, and drawing only when something changed; a tool, while painting, takes
                          one pointer's drag
   flat/glRenderer.js     The WebGL2 backend: the board's words in an R32UI texture, one triangle, a fragment shader
-  flat/gpuRenderer.js    The WebGPU backend: the words in a storage buffer, drawn by shaders/flatView.wgsl
+  flat/gpuRenderer.js    The WebGPU backend: the words in a storage buffer, drawn by shaders/flatView.wgsl; or,
+                         on the GPU, the buffer GpuEngine wrote last (useBuffer())
   unbounded/             Game of Life 3D without edges, shown by Game of Life 3D (unbounded). Imports no `state`, so it runs
                          in Node, a Web Worker or the browser
   unbounded/world.js     World: the chunk store (chunks as slots in large slabs), seeding, the limits, and the
@@ -351,10 +357,13 @@ src/
   (`beforeRun`, `restartExplore()`, `enterContests()`) calls `stopFlat()`. `animate()` calls
   `flatFrame()` and returns before the 3D render. The view makes its canvas in `#flat-stage`, a
   fresh one per backend, and never touches `state.renderer`, the scene or the camera. The GPU
-  toggle there picks the backend, WebGPU or WebGL2, and restarts the mode at once. Its run lives
-  in a Worker (`flat/run.worker.js`), never on the page: the play, step, reverse and restart
-  handlers, and the speed slider, check `isFlat()` and send it commands; it posts frames, and
-  `flatFrame()` draws the latest. Its settings live in `state.flat`, from `flat/setup.js`,
+  toggle there picks where it computes and draws, the GPU with WebGPU or the CPU with WebGL2,
+  and restarts the mode at once. On the CPU its run lives in a Worker (`flat/run.worker.js`),
+  never on the page. On the GPU (#213) the same `FlatLoop` runs on the page, because the view and
+  the compute shader share the one GPUDevice; it only queues GPU work, and waits for the GPU
+  between turns. Either way the play, step, reverse and restart handlers, and the speed slider,
+  check `isFlat()` and send the run commands; it posts frames, and `flatFrame()` draws the latest:
+  a CPU frame's words, or the GPU's buffer where it is. Its settings live in `state.flat`, from `flat/setup.js`,
   replaced, never edited. Code that looks at the mode flags must check `isFlat()` first, as for
   Explore: a flat mode clears all four. Paint (`flat/painter.js`, #214) pauses the run and
   paints a copy of the board shown; while it is open, `flatFrame()` draws the painted board, not
@@ -407,6 +416,11 @@ src/
   with `src/gpu/compare.js` at 50³ and 100³, wrapping on and off, before opening a pull
   request. The GPU's `active` lists hold the same cells in index order; nothing may depend on
   that order. A seed that isn't a plain 0/1 grid (`isPlainGrid()`) runs on the CPU.
+  Game of Life 2D's shader (`life2d.wgsl`) takes `flat/life.js`'s step word for word: change
+  them together, and run `compareFlatAll()` from `src/gpu/compare.js` before opening a pull
+  request; it checks both edges, five rules and widths either side of a word, forward and
+  backward. On the GPU, nothing comes back to the CPU but keyframes, the live count and, for
+  Paint, the board once.
 - Any GPU failure falls back to the CPU without an error: no WebGPU, no adapter, a device that
   fails to start, or a device lost mid-run. Every GPU file starts with
   `// SPDX-License-Identifier: Apache-2.0`, and uses only the browser's WebGPU API.

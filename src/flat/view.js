@@ -97,7 +97,8 @@ export class FlatView {
     this.wire(canvas);
     this.sizeCanvas();
     this.renderer = make(canvas);
-    if (this.renderer && this.board) this.renderer.setBoard(this.board);
+    // A board drawn from a GPU buffer has no words here: whoever drew it gives them again (flat.js)
+    if (this.renderer && this.board?.words) this.renderer.setBoard(this.board);
     this.dirty = true;
   }
 
@@ -116,6 +117,22 @@ export class FlatView {
   /** Whether the whole board is framed as fit() frames it, so a refit after the page changes keeps it so. */
   get fitted() {
     return Boolean(this.board) && Math.abs(this.camera.scale - this.camera.fitScale()) < 1e-9;
+  }
+
+  /**
+   * Shows a board whose words are in a GPU buffer, on this view's WebGPU device (#213): Game of
+   * Life 2D's GPU engine's. Only the WebGPU backend can; false if this one can't.
+   * @param {GPUBuffer} buffer
+   * @param {{width: number, height: number, stride: number}} shape
+   */
+  showBuffer(buffer, shape) {
+    if (this.renderer?.kind !== 'webgpu') return false;
+    const sized = !this.board || this.board.width !== shape.width || this.board.height !== shape.height;
+    this.board = { width: shape.width, height: shape.height, stride: shape.stride };
+    this.renderer.useBuffer(buffer, shape);
+    if (sized) this.fit();
+    this.changed();
+    return true;
   }
 
   /** Frames the whole board, centred, clear of the top buttons and the control bar. */

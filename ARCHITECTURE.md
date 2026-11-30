@@ -28,7 +28,8 @@ local storage: whether GPU compute is on.
  │   └ in the unbounded mode: explore.exploreFrame() ──► explore/view.js        │
  │   └ in a flat mode: flat.flatFrame() ──► flat/view.js, on its own canvas:    │
  │     WebGPU (shaders/flatView.wgsl) or WebGL2, the board's words as they are; │
- │     the run: flat/run.worker (loop, history, life), its frames back;         │
+ │     the run: flat/run.worker (loop, history, life), its frames back; on the  │
+ │     GPU, the loop on the page, flat/gpuEngine.js (shaders/life2d.wgsl);      │
  │     Paint: flat/painter.js over the view (paint.js, rle.js); Use: new run    │
  │                                                                              │
  │ main.js opens Game of Life 3D (unbounded): hud.startFromSetup() ─►           │
@@ -71,7 +72,8 @@ It is computed in full before playback.
 | Abelian sandpile | `size²` at `z = 0` | `evolveSandpile()`: one grain is added at the centre each generation, and cells topple above 4 |
 
 Game of Life 3D (bounded) and both Rule 30 modes also run on the GPU (`src/gpu/engine.js` and the
-WGSL in `src/shaders/`), with one compute dispatch per generation. The GPU gives exactly the
+WGSL in `src/shaders/`), with one compute dispatch per generation; so does Game of Life 2D
+(`src/flat/gpuEngine.js`, `life2d.wgsl`, #213). The GPU gives exactly the
 CPU's grids; the CPU functions above are the reference.
 
 **Flat board** (`src/flat/board.js`, shown by Game of Life 2D, #210): a `width × height` board
@@ -80,7 +82,7 @@ of cells, bit-packed 32 to a `Uint32` word, row after row, with y down as in an 
 view draws these words as they are, so a board is uploaded, not converted, and the engine steps
 the same layout.
 
-**Flat run** (`src/flat/`, #212): Game of Life 2D's run, in a Web Worker (`run.worker.js`,
+**Flat run** (`src/flat/`, #212): Game of Life 2D's run, on the CPU in a Web Worker (`run.worker.js`,
 `loop.js`). `LifeStepper` (`life.js`) makes the next generation 32 cells at a time: each row's
 west and east neighbours are the row's words shifted, and a tree of bitwise adders sums the
 eight neighbour rows into four bit-planes of each cell's count, which the rule reads. The board
@@ -89,7 +91,8 @@ check it against. `FlatRun` (`history.js`) goes backward: it keeps generation 0,
 K generations under a byte budget (thinning as K doubles, as `unbounded/keyframes.js` does), and
 the latest generations it passed through; a generation in neither is rebuilt forward from the
 keyframe before it. The page sends play, pause, step, seek and rate, and draws the latest frame
-the Worker posts, at most about 60 a second.
+the Worker posts, at most about 60 a second. On the GPU (#213), `FlatRun`'s engine is
+`gpuEngine.js`, `shaders/life2d.wgsl` steps the board, and the loop runs on the page (below).
 
 **Painting** (`src/flat/`, #214): Paint, in the Board box, pauses the run and opens the paint
 panel (`painter.js`) on the board shown. `PaintModel` (`paint.js`) holds a copy of the board and
@@ -447,6 +450,18 @@ canvas keeps the kind of context it first gave, and three.js holds the lab's Web
 the flat view makes its own canvas, one per backend, in `#flat-stage` over the 3D view, as the
 guide does. The WebGPU backend is there so that Game of Life 2D's GPU path (#213) can draw from
 the buffer its compute shader writes, with nothing coming back to the CPU to be shown.
+
+**On the GPU, Game of Life 2D's run moves to the page (#213).** The view draws from the buffer
+the compute shader wrote last, so both must be on one GPUDevice, and a device can't be shared
+with a Worker. So the same `FlatLoop` runs on the page, over a `FlatRun` whose engine
+(`gpuEngine.js`) keeps the cells on the GPU. It records GPU work and sends it once a turn, which
+costs the page little, and waits for the GPU to finish before it queues more, with batches sized
+to take about 8 ms of the GPU's time; so frames stay smooth, and the queue never runs far
+ahead. Going backward is `FlatRun`'s, unchanged: the recent generations stay on the GPU in a
+ring buffer, and keyframes come back to the CPU, arriving a little later than they are taken,
+so a rebuild uses the latest that has arrived. The live count is a small reduction shader read
+back a few times a second. The GPU's step is `life.js`'s, word for word, and `compareFlatAll()`
+checks it. Any GPU failure carries the run on on a Worker, from generation 0 to where it was.
 
 **Game of Life 2D steps whole words, and goes back by rebuilding (#212).** Life on a bounded
 board is a dense problem: a soup fills it, so there is nothing to skip, and the work is the same

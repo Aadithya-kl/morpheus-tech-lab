@@ -5,21 +5,28 @@
 // startFlat(), and leaving the mode calls stopFlat(). animate() calls flatFrame() and returns
 // before the 3D render, so the 3D view waits behind the stage, drawing nothing.
 //
-// The run lives in a Web Worker (run.worker.js, loop.js), which keeps what it needs to go
-// backward (history.js) and posts frames; the page draws the latest one and fills the HUD's
-// boxes. Its settings, state.flat, come from the Board box's popover (hud.js). Paint pauses the
+// On the CPU, the run lives in a Web Worker (run.worker.js, loop.js), which keeps what it needs
+// to go backward (history.js) and posts frames; the page draws the latest one and fills the HUD's
+// boxes. On the GPU (#213), with the GPU toggle on and the view drawing with WebGPU, the same
+// loop runs on the page, since the view and the compute shader must share one GPUDevice: its
+// engine (gpuEngine.js) only queues GPU work, and the view draws from the buffer it wrote last.
+// Any GPU failure, at the start or a device lost mid-run, carries the run on on the CPU. Its settings, state.flat, come from the Board box's popover (hud.js). Paint pauses the
 // run and opens the paint panel (painter.js) on the board shown; Use starts a new run from the
 // painted board, in the same view.
 
 import { state } from '../state.js';
 import { FlatView } from './view.js';
-import { wordsPerRow } from './board.js';
+import { Board, wordsPerRow } from './board.js';
 import { isFlatMode } from './modes.js';
 import { defaultSetup, seedBoard, seedText, patternSeed, withSeed } from './setup.js';
 import { openPainter, closePainter, isPainting, painterFrame, painterViewChanged } from './painter.js';
 import { ruleText } from './rules.js';
 import { initFlatHud } from './hud.js';
 import { holdWidth, countWidth } from '../readouts.js';
+import { getGpuDevice } from '../gpu/device.js';
+import { FlatLoop } from './loop.js';
+import { FlatRun } from './history.js';
+import { GpuEngine } from './gpuEngine.js';
 
 export { FLAT_MODES, isFlatMode } from './modes.js';
 
@@ -28,8 +35,10 @@ const SLIDER_MAX = 10;
 
 const session = {
   view: null,
-  worker: null,
-  board: null, // the Board the view draws; each frame's words go into it
+  device: null, // the GPUDevice the view draws with, if it draws with WebGPU
+  runner: null, // the run: a Worker, or the GPU's loop on the page; both take postMessage() and terminate()
+  seed: null, // generation 0's Board, for a run that moves from the GPU to the CPU
+  board: null, // the Board the view draws; each CPU frame's words go into it
   frame: null, // the latest frame, not yet drawn
   status: null, // the latest frame's {generation, reached, live, playing, direction, rate}
 };
@@ -65,6 +74,8 @@ export async function startFlat() {
     return;
   }
   setText('flat-board-drawn', kind === 'webgpu' ? 'WebGPU' : 'WebGL2');
+  session.device = kind === 'webgpu' ? await getGpuDevice() : null;
+  if (session.view !== view) return;
 
   const seed = seedBoard(state.flat);
   try {
@@ -77,26 +88,127 @@ export async function startFlat() {
   startRun(seed);
 }
 
-// A new run in a fresh Worker, from `seed` with state.flat's settings, paused at generation 0
+// A new run from `seed` with state.flat's settings, paused at generation 0: on the GPU when the
+// toggle is on and the view draws with WebGPU, else in a Worker on the CPU
 function startRun(seed) {
-  session.worker?.terminate();
+  session.runner?.terminate();
+  session.runner = null;
   session.frame = null;
   session.status = null;
-  session.board = seed;
+  session.seed = seed;
+  session.board = new Board(seed.width, seed.height);
+  session.board.words.set(seed.words);
+  if (session.device && state.gpuCompute && session.view?.renderer?.kind === 'webgpu') {
+    try {
+      startGpuRun(seed, session.device);
+      return;
+    } catch (err) {
+      console.warn('Game of Life 2D could not start on the GPU; it runs on the CPU.', err);
+    }
+  }
+  startCpuRun(seed);
+}
+
+function startCpuRun(seed, generation = 0) {
   const worker = new Worker(new URL('./run.worker.js', import.meta.url), { type: 'module' });
-  session.worker = worker;
+  session.runner = worker;
   worker.onmessage = (event) => receive(event.data);
   worker.onerror = (event) => note(`The run stopped: ${event?.message ?? 'its Worker failed'}.`);
+  setText('flat-computed', 'CPU');
   setFlatSpeed(document.getElementById('speed-control')?.value);
   const { width, height, edge, rules } = state.flat;
   const words = seed.words.slice();
   worker.postMessage({ type: 'start', width, height, edge, rules, words }, [words.buffer]);
+  if (generation > 0) worker.postMessage({ type: 'seek', generation });
+}
+
+// The run on the page, on the GPU: FlatLoop as the Worker runs it, with a GpuEngine under its FlatRun
+function startGpuRun(seed, device) {
+  let engine = null;
+  const loop = new FlatLoop({
+    post: (message) => {
+      if (session.runner === runner || !session.runner) receive(message);
+    },
+    now: () => performance.now(),
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    makeRun: (options) => new FlatRun({
+      ...options,
+      engine: (o) => (engine = new GpuEngine(device, o, { onCount: () => loop.frame() })),
+    }),
+  });
+  const runner = {
+    gpu: true,
+    get engine() {
+      return engine;
+    },
+    postMessage: (message) => loop.receive(message),
+    terminate: () => loop.stop(),
+  };
+  session.runner = runner;
+  // A shader that doesn't compile, or a board too big for the GPU's memory, shows up as an error
+  // the device reports later, not as an exception: catch those too, and carry on on the CPU
+  device.pushErrorScope('out-of-memory');
+  device.pushErrorScope('validation');
+  const { width, height, edge, rules } = state.flat;
+  loop.receive({ type: 'start', width, height, edge, rules, words: seed.words.slice() });
+  const scopes = [device.popErrorScope(), device.popErrorScope()];
+  if (!engine) {
+    session.runner = null;
+    Promise.all(scopes).catch(() => {});
+    throw new Error('The GPU engine did not start.');
+  }
+  setText('flat-computed', 'GPU');
+  setFlatSpeed(document.getElementById('speed-control')?.value);
+  Promise.all(scopes).then(([invalid, memory]) => {
+    const error = invalid ?? memory;
+    if (error && session.runner === runner) moveToCpu(`The GPU couldn't run this board (${error.message}), so it runs on the CPU`);
+  }, () => {});
+  device.lost.then(() => {
+    if (session.runner === runner) moveToCpu('The GPU stopped, so the run carries on on the CPU');
+  });
+}
+
+// The GPU failed: the run starts again on the CPU and goes to the generation it was at. A lost
+// device has already moved the view to WebGL2 (view.js), and the next run starts on the CPU too
+function moveToCpu(why) {
+  const generation = session.status?.generation ?? 0;
+  session.runner?.terminate();
+  session.runner = null;
+  session.frame = null;
+  session.status = null;
+  session.device = null;
+  setText('flat-board-drawn', session.view?.renderer?.kind === 'webgpu' ? 'WebGPU' : 'WebGL2');
+  note(`${why}${generation ? `, from generation ${generation.toLocaleString('en')}` : ''}.`);
+  if (session.seed) startCpuRun(session.seed, generation);
+}
+
+// What the view draws for the run: the GPU's buffer, or the words the Worker sent last
+function showRun() {
+  const { view, runner, board } = session;
+  if (!view || !board) return;
+  if (runner?.gpu && runner.engine && view.showBuffer(runner.engine.buffer, board)) return;
+  view.setBoard(board);
 }
 
 /** Paint, in the Board box: pauses the run and opens the paint panel on the board shown. */
-export function openFlatPaint() {
-  if (!session.view || !session.board || isPainting()) return;
+export async function openFlatPaint() {
+  if (!session.view || !session.board || isPainting() || session.reading) return;
   send({ type: 'pause' });
+  const { runner } = session;
+  if (runner?.gpu && runner.engine) {
+    // The one time the board comes back from the GPU: Paint edits it on the CPU
+    session.reading = true;
+    try {
+      const words = await runner.engine.read();
+      if (session.runner !== runner || !session.board) return;
+      session.board.words.set(words);
+    } catch (err) {
+      note(`The board couldn't be read from the GPU: ${err.message}`);
+      return;
+    } finally {
+      session.reading = false;
+    }
+  }
   openPainter({
     view: session.view,
     board: session.board,
@@ -110,17 +222,17 @@ export function openFlatPaint() {
       session.view?.setBoard(seed);
       startRun(seed);
     },
-    onClose: () => {
-      if (session.view && session.board) session.view.setBoard(session.board);
-    },
+    onClose: () => showRun(),
   });
 }
 
 /** Ends the mode: the run's Worker, the view and its canvas go, and the stage hides. */
 export function stopFlat() {
   closePainter({ quiet: true });
-  session.worker?.terminate();
-  session.worker = null;
+  session.runner?.terminate();
+  session.runner = null;
+  session.seed = null;
+  session.device = null;
   session.frame = null;
   session.status = null;
   session.board = null;
@@ -138,8 +250,8 @@ export function flatFrame() {
   const frame = session.frame;
   if (frame && session.board && session.view) {
     session.frame = null;
-    session.board.words.set(frame.words);
-    if (!isPainting()) session.view.setBoard(session.board); // while painting, the view shows the painted board
+    if (frame.words) session.board.words.set(frame.words); // a CPU frame; a GPU one is in the GPU's buffer
+    if (!isPainting()) showRun(); // while painting, the view shows the painted board
   }
   painterFrame();
   session.view?.frame();
@@ -193,7 +305,7 @@ function rateFromSlider(value) {
 }
 
 function send(message) {
-  session.worker?.postMessage(message);
+  session.runner?.postMessage(message);
 }
 
 // ---- What the run sends ----

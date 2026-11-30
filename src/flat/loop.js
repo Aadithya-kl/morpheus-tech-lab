@@ -3,7 +3,9 @@
 // Game of Life 2D's run loop (#212), as its Web Worker runs it (run.worker.js): it holds one
 // FlatRun, plays it forward or backward at a rate or flat out, steps it and jumps it to a
 // generation, and posts frames for the page to draw. The clock and the scheduler are passed in,
-// so the tests drive it in Node.
+// so the tests drive it in Node. On the GPU (#213) the page runs one itself, with a run whose
+// engine queues GPU work: its frames carry no words, since the view draws the GPU's buffer, and
+// the loop waits for the GPU to finish what was queued before it queues more.
 //
 // In:  {type: 'start', width, height, words, rules, edge}
 //      {type: 'play', direction: 1 | -1}   {type: 'pause'}
@@ -11,8 +13,8 @@
 //      {type: 'rate', rate: number | null}  generations per second, or null for flat out
 // Out: {type: 'frame', generation, reached, live, playing, direction, rate, words}
 //      {type: 'error', message}
-// A frame's words are a copy, transferred; at most about 60 frames a second go while playing,
-// and one after every other command.
+// A frame's words are a copy, transferred, or null on the GPU; at most about 60 frames a second
+// go while playing, and one after every other command.
 
 import { Board } from './board.js';
 import { FlatRun } from './history.js';
@@ -28,11 +30,14 @@ export class FlatLoop {
    * @param {(message: object, transfer?: Transferable[]) => void} host.post
    * @param {() => number} host.now - milliseconds
    * @param {(fn: () => void, ms: number) => unknown} host.schedule
+   * @param {(options: {seed: Board, rules: object, edge: string}) => FlatRun} [host.makeRun] - makes
+   *   the run for a start; a FlatRun on the CPU without it
    */
-  constructor({ post, now, schedule }) {
+  constructor({ post, now, schedule, makeRun = (options) => new FlatRun(options) }) {
     this.post = post;
     this.now = now;
     this.schedule = schedule;
+    this.makeRun = makeRun;
     this.run = null;
     this.playing = false;
     this.direction = 1;
@@ -58,7 +63,8 @@ export class FlatLoop {
       case 'start': {
         const seed = new Board(message.width, message.height);
         seed.words.set(message.words);
-        this.run = new FlatRun({ seed, rules: message.rules, edge: message.edge });
+        this.run?.destroy();
+        this.run = this.makeRun({ seed, rules: message.rules, edge: message.edge });
         this.playing = false;
         this.direction = 1;
         this.measured = [];
@@ -103,6 +109,13 @@ export class FlatLoop {
     }
   }
 
+  /** Ends the loop and frees its run: the GPU's buffers, say. */
+  stop() {
+    this.playing = false;
+    this.run?.destroy();
+    this.run = null;
+  }
+
   tickSoon() {
     if (this.ticking) return;
     this.ticking = true;
@@ -124,6 +137,8 @@ export class FlatLoop {
       budget = Math.floor(this.owed);
     }
     this.lastTick = start;
+    // A GPU run says how many generations one turn may queue, so the GPU keeps up
+    budget = Math.min(budget, this.run.batchLimit ?? Infinity);
     let made = 0;
     while (made < budget && this.now() - start < SLICE_MS) {
       if (this.direction === 1) {
@@ -138,16 +153,21 @@ export class FlatLoop {
     if (this.rate !== null) this.owed -= made;
     const now = this.now();
     if (!this.playing || now - this.lastFrame >= FRAME_MS) this.frame();
-    if (this.playing) this.tickSoon();
+    // A GPU run's queued work is sent now; the next turn waits until the GPU has done it
+    const done = this.run.flush?.();
+    if (!this.playing) return;
+    if (done) done.then(() => this.tickSoon(), () => this.tickSoon());
+    else this.tickSoon();
   }
 
   // The current generation, for the page
   frame() {
     if (!this.run) return;
+    this.run.flush?.(); // what the frame shows is sent to the GPU before the view draws it
     const now = this.now();
     this.lastFrame = now;
     while (this.measured.length && now - this.measured[0] > 1000) this.measured.shift();
-    const words = this.run.board.words.slice();
+    const words = this.run.frameWords();
     this.post({
       type: 'frame',
       generation: this.run.generation,
@@ -157,6 +177,6 @@ export class FlatLoop {
       direction: this.direction,
       rate: this.playing ? this.measured.length : 0,
       words,
-    }, [words.buffer]);
+    }, words ? [words.buffer] : []);
   }
 }
