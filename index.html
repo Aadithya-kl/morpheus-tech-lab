@@ -384,6 +384,9 @@
           <div class="info-line"><span class="label">Edge</span><span id="flat-board-edge" class="value">–</span></div>
           <div class="info-line"><span class="label">Rule</span><span id="flat-board-rule" class="value">–</span></div>
           <div class="info-line"><span class="label">Seed</span><span id="flat-board-seed" class="value">–</span></div>
+          <div class="explore-save-actions">
+            <button type="button" id="flat-paint-open" class="glass-button explore-small-button" aria-haspopup="dialog" aria-controls="flat-paint" title="Pause, and paint the board: draw, erase, stamp patterns, import or export RLE">Paint…</button>
+          </div>
           <form id="flat-board-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the board" novalidate>
             <div class="explore-field">
               <label class="explore-field-label" for="flat-width">Width</label>
@@ -697,6 +700,87 @@
     <div class="explore-save-actions seed-editor-actions">
       <button type="button" class="glass-button explore-small-button" data-action="use" title="Make the design the seed, and run it from generation 0">Use</button>
       <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the design (Esc)">Cancel</button>
+    </div>
+  </aside>
+  <!-- Game of Life 2D's paint panel (src/flat/painter.js, #214): over the flat view, beside the board -->
+  <aside id="flat-paint" class="seed-editor flat-paint" role="dialog" aria-labelledby="flat-paint-title" hidden>
+    <div class="seed-editor-head">
+      <h2 id="flat-paint-title" class="seed-editor-title">Paint</h2>
+      <button type="button" id="flat-paint-help-button" class="glass-button explore-small-button" data-action="help" aria-expanded="false" aria-controls="flat-paint-help" title="Every key (?)">?</button>
+    </div>
+    <p id="flat-paint-note" class="seed-editor-note" hidden></p>
+    <div id="flat-paint-help" class="seed-editor-help" hidden>
+      <dl>
+        <dt>D E L B</dt><dd>Draw, Erase, Line, Rectangle (Box)</dd>
+        <dt>S P H</dt><dd>Select, Stamp a Pattern, Pan (Hand)</dd>
+        <dt>R M</dt><dd>Turn the stamp a quarter clockwise; Mirror it</dd>
+        <dt>Shift</dt><dd>With Rectangle, fill it</dd>
+        <dt>N</dt><dd>Fill the selection at random, at the density</dd>
+        <dt>Delete</dt><dd>Clear the selection</dd>
+        <dt>Ctrl+A</dt><dd>Select the whole board</dd>
+        <dt>Ctrl+C</dt><dd>Copy the selection as RLE</dd>
+        <dt>Ctrl+V</dt><dd>Paste an RLE pattern, to stamp</dd>
+        <dt>Ctrl+Z</dt><dd>Undo; Ctrl+Shift+Z or Ctrl+Y redoes</dd>
+        <dt>Space+drag</dt><dd>Pan with any tool; so do the middle button and two fingers</dd>
+        <dt>Arrows, + −, F</dt><dd>Pan, zoom, fit the board</dd>
+        <dt>Enter</dt><dd>Use the board</dd>
+        <dt>Esc</dt><dd>Drop the selection, or close without using the board</dd>
+      </dl>
+    </div>
+    <div class="seed-editor-count">Live cells <span><strong id="flat-paint-count">0</strong></span></div>
+    <div class="seed-editor-line">Pointer <span id="flat-paint-pointer">–</span></div>
+
+    <div class="explore-popover-section">Tools</div>
+    <div class="explore-seed-kind seed-editor-switch flat-paint-tools" role="group" aria-label="What a drag on the board does">
+      <button type="button" class="seed-kind-option" data-tool="draw" aria-pressed="true" title="Draw cells; starting on a live cell erases (D)">Draw</button>
+      <button type="button" class="seed-kind-option" data-tool="erase" aria-pressed="false" title="Erase cells (E)">Erase</button>
+      <button type="button" class="seed-kind-option" data-tool="line" aria-pressed="false" title="A straight line of cells (L)">Line</button>
+      <button type="button" class="seed-kind-option" data-tool="rectangle" aria-pressed="false" title="A rectangle; hold Shift to fill it (B)">Rectangle</button>
+      <button type="button" class="seed-kind-option" data-tool="select" aria-pressed="false" title="Select a box of cells (S)">Select</button>
+      <button type="button" class="seed-kind-option" data-tool="stamp" aria-pressed="false" title="Stamp a pattern (P)">Stamp</button>
+      <button type="button" class="seed-kind-option" data-tool="pan" aria-pressed="false" title="Drag to move the board (H)">Pan</button>
+    </div>
+    <p id="flat-paint-hint" class="explore-popover-text explore-popover-quiet" aria-live="polite"></p>
+    <div id="flat-paint-stamp-row" class="seed-editor-row" hidden>
+      <label class="visually-hidden" for="flat-paint-stamp">Pattern</label>
+      <select id="flat-paint-stamp" class="glass-select flat-paint-stamp"></select>
+      <button type="button" class="glass-button explore-small-button" data-action="rotate" title="Turn it a quarter clockwise (R)">Turn</button>
+      <button type="button" class="glass-button explore-small-button" data-action="flip" title="Mirror it, left to right (M)">Mirror</button>
+    </div>
+
+    <div class="explore-popover-section">Selection</div>
+    <p id="flat-paint-selection" class="seed-editor-selection" aria-live="polite">Nothing selected</p>
+    <div class="seed-editor-row">
+      <button type="button" id="flat-paint-random" class="glass-button explore-small-button" data-action="random" title="Fill the selection at random, at the density (N)">Random fill</button>
+      <label class="seed-editor-density" for="flat-paint-density">Density <input type="number" id="flat-paint-density" class="glass-input" min="0" max="1" step="0.05" value="0.25" /></label>
+    </div>
+    <div class="seed-editor-row">
+      <button type="button" id="flat-paint-clear" class="glass-button explore-small-button" data-action="clear" title="Clear the selection (Delete)">Clear</button>
+      <button type="button" id="flat-paint-copy" class="glass-button explore-small-button" data-action="copy" title="Copy the selection as RLE (Ctrl+C)">Copy</button>
+      <button type="button" class="glass-button explore-small-button" data-action="select-all" title="Select the whole board (Ctrl+A)">Select all</button>
+    </div>
+
+    <div class="explore-popover-section">Board</div>
+    <div class="seed-editor-row">
+      <button type="button" id="flat-paint-undo" class="glass-button explore-small-button" data-action="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="flat-paint-redo" class="glass-button explore-small-button" data-action="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)">Redo</button>
+      <button type="button" class="glass-button explore-small-button" data-action="clear-all" title="Clear every cell (undo brings them back)">Clear all</button>
+    </div>
+
+    <div class="explore-popover-section">File</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="import" title="Open an RLE pattern, with its rule if it has one">Import…</button>
+      <button type="button" class="glass-button explore-small-button" data-action="export" title="Save the board as an RLE pattern, with its rule">Export</button>
+      <input type="file" id="flat-paint-file" accept=".rle,.txt,text/plain" hidden />
+    </div>
+    <p class="explore-popover-text explore-popover-quiet">RLE is the text format Life programs share patterns in. Export saves the whole board, so Import puts each cell back where it was.</p>
+    <p id="flat-paint-status" class="explore-popover-text seed-editor-status" role="status" hidden></p>
+
+    <p id="flat-paint-rules" class="explore-popover-text explore-popover-quiet"></p>
+    <p id="flat-paint-error" class="explore-error" role="alert" hidden></p>
+    <div class="explore-save-actions seed-editor-actions">
+      <button type="button" class="glass-button explore-small-button" data-action="use" title="Make this board the seed, and run it from generation 0 (Enter)">Use</button>
+      <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the board (Esc)">Cancel</button>
     </div>
   </aside>
   <!-- === FOOTER ICONS === -->
@@ -3422,7 +3506,8 @@
     border-color: rgba(35, 23, 3, 0.45);
     color: #231703;
   }
-  body.seed-editor-open .contests-banner {
+  body.seed-editor-open .contests-banner,
+  body.flat-painting .contests-banner {
     display: none;
   }
   @keyframes contests-glow {
@@ -4862,6 +4947,44 @@
   body.mode-explore #reverseButton {
     opacity: 0.35;
     pointer-events: none;
+  }
+  /* ==== Game of Life 2D's paint panel (src/flat/painter.js, #214) ==== */
+  /* It takes the seed editor's panel; the HUD and the control bar step aside while it is open */
+  body.flat-painting #glass-display-container,
+  body.flat-painting #footer-icons,
+  body.flat-painting #company-brand {
+    display: none !important;
+  }
+  /* The HUD's boxes let clicks through to the view behind them; the controls in the flat modes'
+     boxes take their own: Paint in the Board box, Fit and the Go to bar in the Run box */
+  #flat-paint-open,
+  #flat-fit,
+  #flat-scrub {
+    pointer-events: auto;
+  }
+  .flat-paint-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .flat-canvas.is-painting {
+    cursor: crosshair;
+  }
+  .flat-canvas.is-painting.is-panning-tool,
+  .flat-canvas.is-painting.is-dragging {
+    cursor: grab;
+  }
+  .flat-paint-tools {
+    flex-wrap: wrap;
+  }
+  .flat-paint-tools .seed-kind-option {
+    flex: 1 0 auto;
+  }
+  .flat-paint-stamp {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 </style>
 <script>

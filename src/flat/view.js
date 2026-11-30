@@ -7,7 +7,8 @@
 // canvas. It draws only when something changed: the board, the camera or the view's size.
 //
 // Drag pans; the wheel, a pinch or + and − zoom about the pointer (or the middle, from the keys);
-// the arrow keys pan; F or 0 fits the board to the view.
+// the arrow keys pan; F or 0 fits the board to the view. While a tool is set (painting, #214), one
+// pointer's drag goes to the tool instead, and the middle button, Space held down, or two fingers pan.
 
 import { FlatCamera, gridStrength } from './camera.js';
 import { createGlRenderer } from './glRenderer.js';
@@ -44,6 +45,14 @@ export class FlatView {
     this.dirty = true;
     this.pointers = new Map(); // pointerId → [x, y], while pressed
     this.pinch = null; // the distance between two pointers, while pinching
+    /**
+     * What a drag does instead of panning, or null: {down(cell, event) → true if it takes the drag,
+     * move(cell, event), up(cell, event), cancel(), hover(cell | null)}. A cell is [x, y], whole
+     * cells, maybe off the board.
+     */
+    this.tool = null;
+    this.drawing = null; // the pointerId the tool has, while it has one
+    this.spaceDown = false; // Space held: drags pan even with a tool
     this.closed = false;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(stage);
@@ -84,6 +93,7 @@ export class FlatView {
     canvas.setAttribute('aria-label', 'The board. Drag to pan, scroll or pinch to zoom; arrow keys pan, + and − zoom, F fits the board to the view.');
     this.stage.prepend(canvas);
     this.canvas = canvas;
+    canvas.classList.toggle('is-painting', Boolean(this.tool));
     this.wire(canvas);
     this.sizeCanvas();
     this.renderer = make(canvas);
@@ -101,6 +111,11 @@ export class FlatView {
     this.renderer?.setBoard(board);
     if (fit || sized) this.fit();
     this.changed();
+  }
+
+  /** Whether the whole board is framed as fit() frames it, so a refit after the page changes keeps it so. */
+  get fitted() {
+    return Boolean(this.board) && Math.abs(this.camera.scale - this.camera.fitScale()) < 1e-9;
   }
 
   /** Frames the whole board, centred, clear of the top buttons and the control bar. */
@@ -122,12 +137,29 @@ export class FlatView {
     const bottom = box('#bottom-controls-container');
     const hud = box('#glass-info-mode');
     const left = hud && hud.right - view.left < 0.4 * view.width ? hud.right - view.left : 0;
+    // The paint panel (#214): at the right, or across the foot on a phone
+    const paint = box('#flat-paint');
+    const paintRight = paint && paint.left > view.left + 0.4 * view.width;
     return {
       top: top ? Math.max(0, top.bottom - view.top) : 0,
-      bottom: bottom ? Math.max(0, view.bottom - bottom.top) : 0,
+      bottom: Math.max(0, bottom ? view.bottom - bottom.top : 0, paint && !paintRight ? view.bottom - paint.top : 0),
       left: Math.max(0, left),
-      right: 0,
+      right: paintRight ? Math.max(0, view.right - paint.left) : 0,
     };
+  }
+
+  /** The cell under a point in the view, in CSS pixels from its top-left corner, as [x, y]. */
+  cellAt(px, py) {
+    const [x, y] = this.camera.toBoard(px, py);
+    return [Math.floor(x), Math.floor(y)];
+  }
+
+  /** Sets what a drag does: a tool (see the constructor), or null to pan. */
+  setTool(tool) {
+    if (this.drawing !== null) this.tool?.cancel();
+    this.drawing = null;
+    this.tool = tool;
+    this.canvas?.classList.toggle('is-painting', Boolean(tool));
   }
 
   /** The board point at the middle of the view, and CSS pixels per cell. */
@@ -197,16 +229,38 @@ export class FlatView {
       return [e.clientX - r.left, e.clientY - r.top];
     };
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const mouse = e.pointerType === 'mouse';
+      if (mouse && e.button !== 0 && e.button !== 1) return; // the middle button pans, as the left does without a tool
+      if (mouse && e.button === 1) e.preventDefault(); // not the browser's scroll mode
       canvas.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, local(e));
+      const at = local(e);
+      if (this.drawing !== null) {
+        // A second finger while drawing: the stroke is taken back, and the two pinch and pan
+        this.tool.cancel();
+        this.drawing = null;
+      } else if (this.tool && !this.pointers.size && !this.spaceDown && !(mouse && e.button === 1)) {
+        if (this.tool.down(this.cellAt(...at), e)) {
+          this.drawing = e.pointerId;
+          this.pointers.set(e.pointerId, at);
+          return;
+        }
+      }
+      this.pointers.set(e.pointerId, at);
       this.pinch = this.pointers.size === 2 ? spread(this.pointers) : null;
       canvas.classList.add('is-dragging');
     });
     canvas.addEventListener('pointermove', (e) => {
       const last = this.pointers.get(e.pointerId);
-      if (!last) return;
       const now = local(e);
+      if (this.drawing === e.pointerId) {
+        this.pointers.set(e.pointerId, now);
+        this.tool.move(this.cellAt(...now), e);
+        return;
+      }
+      if (!last) {
+        if (!this.pointers.size) this.tool?.hover(this.cellAt(...now));
+        return;
+      }
       if (this.pointers.size === 1) {
         this.camera.panBy(now[0] - last[0], now[1] - last[1]);
         this.pointers.set(e.pointerId, now);
@@ -223,12 +277,21 @@ export class FlatView {
       this.changed();
     });
     const release = (e) => {
+      if (this.drawing === e.pointerId) {
+        this.drawing = null;
+        if (e.type === 'pointercancel') this.tool.cancel();
+        else this.tool.up(this.cellAt(...local(e)), e);
+      }
       this.pointers.delete(e.pointerId);
       this.pinch = this.pointers.size === 2 ? spread(this.pointers) : null;
       if (!this.pointers.size) canvas.classList.remove('is-dragging');
     };
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('pointerleave', () => {
+      if (!this.pointers.size) this.tool?.hover(null);
+    });
+    canvas.addEventListener('auxclick', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const [x, y] = local(e);
@@ -237,9 +300,22 @@ export class FlatView {
       this.camera.zoomAt(x, y, Math.exp(-delta * WHEEL_ZOOM));
       this.changed();
     }, { passive: false });
-    canvas.addEventListener('dblclick', () => this.fit());
+    canvas.addEventListener('dblclick', () => {
+      if (!this.tool) this.fit(); // with a tool, a double click is two clicks of it
+    });
+    canvas.addEventListener('keyup', (e) => {
+      if (e.key === ' ') this.spaceDown = false;
+    });
+    canvas.addEventListener('blur', () => {
+      this.spaceDown = false;
+    });
     canvas.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === ' ' && this.tool) {
+        e.preventDefault();
+        this.spaceDown = true;
+        return;
+      }
       const { width, height } = this.viewSize();
       const pans = { ArrowLeft: [KEY_PAN, 0], ArrowRight: [-KEY_PAN, 0], ArrowUp: [0, KEY_PAN], ArrowDown: [0, -KEY_PAN] };
       if (pans[e.key]) this.camera.panBy(...pans[e.key]);
