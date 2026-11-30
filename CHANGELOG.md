@@ -51,6 +51,12 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   run drops at most 100,000 grains in all, and **Grains per generation** sets how many each
   generation drops. The suggested size now follows the grains, wide enough that none fall off.
   The Grid box shows the grains per generation and the edge.
+- Abelian Sandpile in 3D (#229, the second piece of #219): with **3D** on in the Grid popover,
+  grains fill the cube, a cell holding 6 topples onto its 6 face neighbours, and the pile grows
+  as a solid ball with faceted, symmetric patterns, 100 grains a generation to start with. Each
+  cell is coloured by how many grains it holds, 1 to 5, and white when it is about to topple;
+  slicing shows the inside. A 3D run drops up to 1,000,000 grains, which settle in a few seconds.
+  2D and 3D each keep their own settings.
 
 ### Fixed
 - Abelian Sandpile no longer loses grains: a cell held at most 255, and grains past that were

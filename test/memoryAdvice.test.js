@@ -77,7 +77,27 @@ test("the sandpile: its frames, counted from real runs, one layer each, and one 
 test("the sandpile's generations stop at MAX_GRAINS in the suggested ranges", () => {
   const run = { mode: 'sandpile', size: 30, generations: 100, initialSand: 40_000, perGeneration: 3 };
   assert.equal(largestWithin(run, 'generations', DESKTOP_BYTES), 20_000);
-  assert.equal(largestWithin({ ...run, initialSand: MAX_GRAINS }, 'generations', DESKTOP_BYTES), 0);
+  assert.equal(largestWithin({ ...run, initialSand: MAX_GRAINS[2] }, 'generations', DESKTOP_BYTES), 0);
+  // A 3D pile may drop ten times as many
+  assert.equal(largestWithin({ ...run, dims: 3, size: 20, initialSand: 400_000 }, 'generations', DESKTOP_BYTES), 200_000);
+});
+
+test('the 3D sandpile: a cube a frame, its frames counted from real runs, its size and words', () => {
+  for (const run of [
+    { size: 21, generations: 300, initialSand: 0, perGeneration: 1, dims: 3 },
+    { size: 21, generations: 100, initialSand: 2000, perGeneration: 100, dims: 3 },
+  ]) {
+    const estimate = estimateRun({ mode: 'sandpile', ...run });
+    assert.equal(estimate.frames, runSandpile(run).length, `${run.perGeneration} a generation`);
+    assert.equal(estimate.grids, run.size ** 3 * estimate.frames);
+    assert.equal(estimate.cells, run.size ** 3);
+  }
+  assert.equal(sandpileSize(50_000, 3), 37, 'the 3D default holds its 50,000 grains');
+  assert.equal(sandpileSize(10, 3), 15);
+  assert.equal(describeRun({ mode: 'sandpile', size: 37, generations: 500, dims: 3 }), 'a 37³ pile over 500 generations');
+  assert.equal(needsConfirmation({ mode: 'sandpile', size: 37, generations: 500, perGeneration: 100, dims: 3 }), false,
+    'the 3D default runs without asking');
+  assert.match(adviceFor({ mode: 'sandpile', size: 37, generations: 500, perGeneration: 100, dims: 3 }, 'size').parts, /^Frames: 37³ × 1,001/);
 });
 
 test('the grids are size³ bytes per generation kept, whatever the mode but the sandpile', () => {

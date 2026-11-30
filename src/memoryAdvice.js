@@ -9,13 +9,13 @@
 // The estimate follows what the run holds at once (AGENTS.md, Risky operations):
 // - every generation's grid, a size³ Uint8Array (Grid3D always allocates the whole cube, so
 //   Rule 30 pays for it too). The sandpile (#219) is the exception: its frames keep one byte a
-//   cell of its one layer, size², and a generation keeps a second frame only when its drop sets
-//   off an avalanche (sandpileFrames());
+//   cell of its one layer, size² (size³ for the 3D pile, #229), and a generation keeps a second
+//   frame only when its drop sets off an avalanche (sandpileFrames());
 // - every generation's `active` list, about 40 bytes of JavaScript memory per live cell in Chrome
 //   (measured: 77-86 bytes in Node, which has no pointer compression);
 //   a sandpile frame builds its points only when it is shown, so it holds one frame's at most;
 // - the point cloud's positions and colours, 24 bytes per cell of the grid (simulationModel.js),
-//   or per point a flat sandpile can draw (pointCapacity()).
+//   or per point a sandpile can draw (pointCapacity()).
 //
 // Live cells aren't known before the run, so they are estimated per mode, from measurements of
 // generateSimulation() on the CPU (#123): exact for the sine wave; fitted for Rule 30; and for
@@ -40,12 +40,14 @@ export const VIEW_BYTES_PER_CELL = 24;
 export const LIFE_GROWTH = 0.4;
 export const LIFE_FILL = 0.3;
 /**
- * The most grains a flat sandpile run drops in all: its initial sand and every generation's
- * grains together. By the abelian property a pile's topplings depend only on the grains dropped,
- * not on when, and on a flat pile they grow with the square of them: 100,000 grains settle in a
- * few seconds, 1,000,000 would take minutes (measured for #219).
+ * The most grains a sandpile run drops in all, by its dimensions: its initial sand and every
+ * generation's grains together. By the abelian property a pile's topplings depend only on the
+ * grains dropped, not on when. On a flat pile they grow with the square of them: 100,000 grains
+ * settle in a few seconds, 1,000,000 would take minutes. A 3D pile spreads its grains over more
+ * cells, and its topplings grow as about the 5/3 power: 1,000,000 settle in a few seconds
+ * (measured for #219).
  */
-export const MAX_GRAINS = 100_000;
+export const MAX_GRAINS = { 2: 100_000, 3: 1_000_000 };
 
 /** The largest size and generations the suggestions search; past them they read "or more". */
 export const SEARCH_MAX = { size: 100_000, generations: 10_000_000 };
@@ -69,21 +71,24 @@ export function sandpileGrains({ generations, initialSand = 0, perGeneration = 1
 /**
  * The sandpile's suggested size for a run that drops `grains` in all: wide enough that none fall
  * off. A flat pile of N grains settles within about 0.37·√N cells of the centre (measured for
- * #219: 37 cells at 10,000 grains, 116 at 100,000).
+ * #219: 37 cells at 10,000 grains, 116 at 100,000), a 3D pile within about 0.41·∛N (9 at
+ * 10,000, 19 at 100,000, 41 at 1,000,000).
  */
-export function sandpileSize(grains) {
+export function sandpileSize(grains, dims = 2) {
+  if (dims === 3) return Math.max(15, 2 * Math.ceil(0.44 * Math.cbrt(grains)) + 3);
   return Math.max(20, 2 * Math.ceil(0.4 * Math.sqrt(grains)) + 3);
 }
 
 /**
  * The frames a sandpile run keeps (sandpile/run.js): generation 0, a settled frame each
  * generation, and a drop frame for each drop that sets off an avalanche. At a grain a
- * generation the centre counts round 0 to 3, so one drop in 4 does; from 4 grains a generation,
- * every drop does. Exact for an empty start; initial sand can shift the count of 4 by a frame or
- * so, and once the pile reaches the edge it runs a few percent low.
+ * generation a flat pile's centre counts round 0 to 3, so one drop in 4 does (a 3D pile's 0 to
+ * 5, one in 6); from 4 grains a generation (6 in 3D), every drop does. Exact for an empty
+ * start; initial sand can shift the count by a frame or so, and once the pile reaches the edge
+ * it runs a few percent low.
  */
-export function sandpileFrames({ generations, perGeneration = 1 }) {
-  return 1 + Math.ceil(generations * (1 + Math.min(1, perGeneration / 4)));
+export function sandpileFrames({ generations, perGeneration = 1, dims = 2 }) {
+  return 1 + Math.ceil(generations * (1 + Math.min(1, perGeneration / (2 * dims))));
 }
 
 /**
@@ -154,13 +159,15 @@ function liveCells({ mode, size, generations: g, seed }) {
  * @param {object} [run.seed] - Game of Life 3D (bounded)'s shape settings (seedEstimate())
  * @param {number} [run.initialSand] - the sandpile's
  * @param {number} [run.perGeneration] - the sandpile's
+ * @param {2|3} [run.dims] - the sandpile's: flat, or in the cube
  */
 export function estimateRun(run) {
   const { mode, size, generations } = run;
   if (mode === 'sandpile') {
+    const dims = run.dims ?? 2;
     const frames = sandpileFrames(run);
-    const grids = size * size * frames;
-    const cells = pointCapacity(size, 2); // the shown frame's points, the most it can draw
+    const grids = size ** dims * frames;
+    const cells = pointCapacity(size, dims); // the shown frame's points, the most it can draw
     const cellBytes = cells * BYTES_PER_LIVE_CELL;
     const view = cells * VIEW_BYTES_PER_CELL;
     return { frames, grids, cells, cellBytes, view, total: grids + cellBytes + view };
@@ -191,7 +198,8 @@ export function largestWithin(run, field, budget) {
   const fits = (value) => estimateRun(withField(run, field, value)).total <= budget;
   // A sandpile's generations stop where it would drop more than MAX_GRAINS
   const limit = run.mode === 'sandpile' && field === 'generations'
-    ? Math.min(SEARCH_MAX.generations, Math.floor((MAX_GRAINS - (run.initialSand ?? 0)) / (run.perGeneration ?? 1)))
+    ? Math.min(SEARCH_MAX.generations,
+      Math.floor((MAX_GRAINS[run.dims ?? 2] - (run.initialSand ?? 0)) / (run.perGeneration ?? 1)))
     : SEARCH_MAX[field];
   if (limit < 1 || !fits(1)) return 0;
   let lo = 1;
@@ -229,9 +237,13 @@ export function formatCount(n) {
 
 const count = (n) => Math.round(n).toLocaleString('en');
 
-/** "a 216³ grid over 100 generations", or for a flat sandpile "a 50 × 50 pile over 1,000 generations" */
-export function describeRun({ mode, size, generations }) {
-  const grid = mode === 'sandpile' ? `${count(size)} × ${count(size)} pile` : `${count(size)}³ grid`;
+/**
+ * "a 216³ grid over 100 generations"; for a sandpile, "a 50 × 50 pile over 1,000 generations",
+ * or in 3D "a 37³ pile over 500 generations"
+ */
+export function describeRun({ mode, size, generations, dims = 2 }) {
+  let grid = `${count(size)}³ grid`;
+  if (mode === 'sandpile') grid = dims === 3 ? `${count(size)}³ pile` : `${count(size)} × ${count(size)} pile`;
   return `a ${grid} over ${count(generations)} generation${generations === 1 ? '' : 's'}`;
 }
 
@@ -273,7 +285,7 @@ export function adviceFor(run, field) {
   return {
     estimate: `About ${formatBytes(est.total)} for this run, by estimate.`,
     parts: run.mode === 'sandpile'
-      ? `Frames: ${count(run.size)}² × ${count(est.frames)} = ${formatBytes(est.grids)}. `
+      ? `Frames: ${count(run.size)}${run.dims === 3 ? '³' : '²'} × ${count(est.frames)} = ${formatBytes(est.grids)}. `
         + `Points: at most ${formatCount(est.cells)}, built for the frame shown, ${formatBytes(est.cellBytes)}. `
         + `View: ${formatBytes(est.view)}.`
       : `Grids: ${count(run.size)}³ × ${count(est.frames)} = ${formatBytes(est.grids)}. `
@@ -293,12 +305,17 @@ export function adviceFor(run, field) {
   };
 }
 
-/** The sandpile's Initial Sand popover: the limit on grains, and why. */
-export const SAND_ADVICE = 'The initial sand settles before generation 0, and every generation drops '
-  + `its grains at the centre. A run drops at most ${count(MAX_GRAINS)} grains in all: however they `
-  + 'are dropped, they topple about as often, and on a flat pile that grows with the square of the '
-  + `grains, so ${count(MAX_GRAINS)} settle in a few seconds and ten times as many would take `
-  + 'minutes. Grains that reach the edge fall off.';
+/** The sandpile's Initial Sand popover, flat (2) or in 3D (3): the limit on grains, and why. */
+export function sandAdvice(dims = 2) {
+  const most = count(MAX_GRAINS[dims]);
+  const growth = dims === 3
+    ? `in 3D that grows a little faster than the grains, so ${most} settle in a few seconds`
+    : `on a flat pile that grows with the square of the grains, so ${most} settle in a few `
+      + 'seconds and ten times as many would take minutes';
+  return 'The initial sand settles before generation 0, and every generation drops its grains at '
+    + `the centre. A run drops at most ${most} grains in all: however they are dropped, they `
+    + `topple about as often, and ${growth}. Grains that reach the edge fall off.`;
+}
 
 /** What Apply says before a run over CONFIRM_BYTES. */
 export function confirmText(run) {

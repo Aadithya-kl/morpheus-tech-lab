@@ -9,7 +9,7 @@
 // The popovers use the browser's popover API (popovertarget): Esc and a click outside close them,
 // and a click on the hint toggles its own. Where the API is missing, a click toggles `hidden`.
 
-import { adviceFor, hintText, SAND_ADVICE } from './memoryAdvice.js';
+import { adviceFor, hintText, sandAdvice } from './memoryAdvice.js';
 
 const FIELDS = [
   { field: 'size', button: 'sim-size-range', text: 'sim-size-range-text', popover: 'sim-size-advice' },
@@ -93,7 +93,7 @@ function isOpen(popoverEl) {
 
 function fill(field, popoverEl, run = readRun?.()) {
   if (field === 'sand') {
-    popoverEl.replaceChildren(paragraph(SAND_ADVICE));
+    popoverEl.replaceChildren(paragraph(sandAdvice(run?.dims)));
     return;
   }
   if (!run) {

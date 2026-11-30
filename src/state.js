@@ -91,11 +91,21 @@ export const state = {
   // rules, the arena and the memory limit, which the HUD's boxes show and change. Set below,
   // from the cube's shape settings.
   explore: null,
-  // The sandpile (src/sandpile/, #219): grains settled at the centre before generation 0, and
-  // grains dropped there each generation. Its edge is always open: grains past it fall off.
+  // The sandpile (src/sandpile/, #219): a flat pile (dims 2) or one in the cube (dims 3, #229);
+  // grains settled at the centre before generation 0, and grains dropped there each generation.
+  // Its edge is always open: grains past it fall off. Each of the two keeps its own settings in
+  // byDims, so switching 2D and 3D brings back what each had; modeValues.sandpile holds the size
+  // and generations of the one running.
   sandpileParams: {
+    dims: 2,
     initialSand: 0,
     perGeneration: 1,
+    byDims: {
+      2: { size: 50, generations: 1000, initialSand: 0, perGeneration: 1 },
+      // One grain a generation would fill a ball of only about 4 cells' radius in 1,000
+      // generations, so the 3D pile drops 100: 50,000 grains, about 15 cells' radius
+      3: { size: 37, generations: 500, initialSand: 0, perGeneration: 100 },
+    },
   },
   // Store per-mode values for size and generations
   modeValues: {

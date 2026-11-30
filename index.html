@@ -305,11 +305,15 @@
           <div class="info-line"><span class="label">Size</span><span id="sim-size-value" class="value">0</span></div>
           <div class="info-line grid-line grid-line--gameOfLife"><span class="label">Edge</span><span id="grid-edge-value" class="value">wraps around</span></div>
           <div class="info-line grid-line grid-line--rule30Stack"><span class="label">View</span><span class="value">stacked in 3D</span></div>
+          <div class="info-line grid-line grid-line--sandpile"><span class="label">Pile</span><span id="grid-sand-dims-value" class="value">flat (2D)</span></div>
           <div class="info-line grid-line grid-line--sandpile"><span class="label">Initial sand</span><span id="grid-sand-value" class="value">0</span></div>
           <div class="info-line grid-line grid-line--sandpile"><span class="label">Per generation</span><span id="grid-per-generation-value" class="value">1</span></div>
           <div class="info-line grid-line grid-line--sandpile"><span class="label">Edge</span><span class="value">sand falls off</span></div>
           <!-- The precomputed modes' grid (src/hudSettings.js, #130); the advice hints are adviceControl.js's -->
           <form id="grid-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the grid" novalidate>
+            <div id="grid-sand-dims-row">
+              <label class="explore-check" for="sandpile-3d"><input type="checkbox" id="sandpile-3d" /> 3D: grains fill the cube, and a cell topples at 6</label>
+            </div>
             <div class="explore-field">
               <label class="explore-field-label" for="sim-generations">Generations</label>
               <button type="button" class="input-range-hint advice-hint" id="sim-generations-range" popovertarget="sim-generations-advice">
@@ -337,7 +341,7 @@
               <div class="explore-field">
                 <label class="explore-field-label" for="sandpile-initial-sand">Initial sand, at the centre</label>
                 <button type="button" class="input-range-hint advice-hint" id="sandpile-initial-sand-range" popovertarget="sandpile-sand-advice">
-                  <span class="visually-hidden">Initial sand, allowed range </span><span>0 - 100,000</span><span class="advice-hint-icon" aria-hidden="true">?</span>
+                  <span class="visually-hidden">Initial sand, allowed range </span><span id="sandpile-initial-sand-range-text">0 - 100,000</span><span class="advice-hint-icon" aria-hidden="true">?</span>
                 </button>
                 <div id="sandpile-sand-advice" class="advice-popover" popover role="note" aria-label="Initial sand advice"></div>
               </div>
