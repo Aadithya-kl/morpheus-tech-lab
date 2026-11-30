@@ -7,18 +7,23 @@
 // CONFIRM_BYTES, Apply asks first. No DOM; tested in Node.
 //
 // The estimate follows what the run holds at once (AGENTS.md, Risky operations):
-// - every generation's grid, a size³ Uint8Array, whatever the mode (Grid3D always allocates the
-//   whole cube, so Rule 30 and the sandpile pay for it too); the sandpile keeps about 2.25 grids
-//   per generation (after the drop, at the threshold, after toppling);
+// - every generation's grid, a size³ Uint8Array (Grid3D always allocates the whole cube, so
+//   Rule 30 pays for it too). The sandpile (#219) is the exception: its frames keep one byte a
+//   cell of its one layer, size², and a generation keeps a second frame only when its drop sets
+//   off an avalanche (sandpileFrames());
 // - every generation's `active` list, about 40 bytes of JavaScript memory per live cell in Chrome
 //   (measured: 77-86 bytes in Node, which has no pointer compression);
-// - the point cloud's positions and colours, 24 bytes per cell of the grid (simulationModel.js).
+//   a sandpile frame builds its points only when it is shown, so it holds one frame's at most;
+// - the point cloud's positions and colours, 24 bytes per cell of the grid (simulationModel.js),
+//   or per point a flat sandpile can draw (pointCapacity()).
 //
 // Live cells aren't known before the run, so they are estimated per mode, from measurements of
-// generateSimulation() on the CPU (#123): exact for the sine wave; fitted for Rule 30 and the
-// sandpile; and for Game of Life 3D (bounded), the default rules' growth: the pattern's box widens
-// by about 0.4 cells a generation from the seed's, with about 30% of it alive. Other rules can
-// hold far fewer or far more, and the popover says so.
+// generateSimulation() on the CPU (#123): exact for the sine wave; fitted for Rule 30; and for
+// Game of Life 3D (bounded), the default rules' growth: the pattern's box widens by about 0.4
+// cells a generation from the seed's, with about 30% of it alive. Other rules can hold far fewer
+// or far more, and the popover says so.
+
+import { pointCapacity } from './sandpile/run.js';
 
 export const MB = 1024 ** 2;
 export const GB = 1024 ** 3;
@@ -32,11 +37,15 @@ export const CONFIRM_BYTES = 2 * GB;
 
 export const BYTES_PER_LIVE_CELL = 40;
 export const VIEW_BYTES_PER_CELL = 24;
-export const SANDPILE_FRAMES_PER_GENERATION = 2.25;
 export const LIFE_GROWTH = 0.4;
 export const LIFE_FILL = 0.3;
-/** A sandpile cell holds its grains in one byte. */
-export const MAX_SAND = 255;
+/**
+ * The most grains a flat sandpile run drops in all: its initial sand and every generation's
+ * grains together. By the abelian property a pile's topplings depend only on the grains dropped,
+ * not on when, and on a flat pile they grow with the square of them: 100,000 grains settle in a
+ * few seconds, 1,000,000 would take minutes (measured for #219).
+ */
+export const MAX_GRAINS = 100_000;
 
 /** The largest size and generations the suggestions search; past them they read "or more". */
 export const SEARCH_MAX = { size: 100_000, generations: 10_000_000 };
@@ -52,9 +61,29 @@ export function rule30Size(generations, is3D) {
   return Math.max(2 * generations + 1 + padding, generations + 1 + padding);
 }
 
-/** The sandpile's suggested size for `generations`: sand spreads about as √generations. */
-export function sandpileSize(generations) {
-  return Math.max(20, Math.ceil(Math.sqrt(generations) * 2.5));
+/** The grains a sandpile run drops in all. */
+export function sandpileGrains({ generations, initialSand = 0, perGeneration = 1 }) {
+  return initialSand + perGeneration * generations;
+}
+
+/**
+ * The sandpile's suggested size for a run that drops `grains` in all: wide enough that none fall
+ * off. A flat pile of N grains settles within about 0.37·√N cells of the centre (measured for
+ * #219: 37 cells at 10,000 grains, 116 at 100,000).
+ */
+export function sandpileSize(grains) {
+  return Math.max(20, 2 * Math.ceil(0.4 * Math.sqrt(grains)) + 3);
+}
+
+/**
+ * The frames a sandpile run keeps (sandpile/run.js): generation 0, a settled frame each
+ * generation, and a drop frame for each drop that sets off an avalanche. At a grain a
+ * generation the centre counts round 0 to 3, so one drop in 4 does; from 4 grains a generation,
+ * every drop does. Exact for an empty start; initial sand can shift the count of 4 by a frame or
+ * so, and once the pile reaches the edge it runs a few percent low.
+ */
+export function sandpileFrames({ generations, perGeneration = 1 }) {
+  return 1 + Math.ceil(generations * (1 + Math.min(1, perGeneration / 4)));
 }
 
 /**
@@ -91,7 +120,7 @@ export function seedEstimate(seed, gridSize) {
 }
 
 /** Live cells summed over every generation, by mode (see the top of this file). */
-function liveCells({ mode, size, generations: g, seed, initialSand = 0 }) {
+function liveCells({ mode, size, generations: g, seed }) {
   switch (mode) {
     case 'sineWave':
       return size * size * (g + 1);
@@ -99,10 +128,6 @@ function liveCells({ mode, size, generations: g, seed, initialSand = 0 }) {
       return g ** 3 / 5.5 + g + 1;
     case 'rule30_2D':
       return 0.4 * g ** 3.55 + g + 1;
-    case 'sandpile': {
-      const sand = Math.min(MAX_SAND, Math.max(0, initialSand));
-      return sand + SANDPILE_FRAMES_PER_GENERATION * (g * sand + (g * (g + 1)) / 2);
-    }
     default: { // gameOfLife
       const { side, cells } = seedEstimate(seed, size);
       const full = LIFE_FILL * size ** 3;
@@ -128,12 +153,19 @@ function liveCells({ mode, size, generations: g, seed, initialSand = 0 }) {
  * @param {number} run.generations
  * @param {object} [run.seed] - Game of Life 3D (bounded)'s shape settings (seedEstimate())
  * @param {number} [run.initialSand] - the sandpile's
+ * @param {number} [run.perGeneration] - the sandpile's
  */
 export function estimateRun(run) {
   const { mode, size, generations } = run;
-  const frames = mode === 'sandpile'
-    ? 1 + Math.ceil(SANDPILE_FRAMES_PER_GENERATION * generations)
-    : generations + 1;
+  if (mode === 'sandpile') {
+    const frames = sandpileFrames(run);
+    const grids = size * size * frames;
+    const cells = pointCapacity(size, 2); // the shown frame's points, the most it can draw
+    const cellBytes = cells * BYTES_PER_LIVE_CELL;
+    const view = cells * VIEW_BYTES_PER_CELL;
+    return { frames, grids, cells, cellBytes, view, total: grids + cellBytes + view };
+  }
+  const frames = generations + 1;
   const grids = size ** 3 * frames;
   const cells = liveCells(run);
   const cellBytes = cells * BYTES_PER_LIVE_CELL;
@@ -157,9 +189,13 @@ export function needsConfirmation(run) {
  */
 export function largestWithin(run, field, budget) {
   const fits = (value) => estimateRun(withField(run, field, value)).total <= budget;
-  if (!fits(1)) return 0;
+  // A sandpile's generations stop where it would drop more than MAX_GRAINS
+  const limit = run.mode === 'sandpile' && field === 'generations'
+    ? Math.min(SEARCH_MAX.generations, Math.floor((MAX_GRAINS - (run.initialSand ?? 0)) / (run.perGeneration ?? 1)))
+    : SEARCH_MAX[field];
+  if (limit < 1 || !fits(1)) return 0;
   let lo = 1;
-  let hi = SEARCH_MAX[field];
+  let hi = limit;
   if (fits(hi)) return hi;
   while (hi - lo > 1) { // fits(lo), !fits(hi)
     const mid = Math.floor((lo + hi) / 2);
@@ -193,9 +229,10 @@ export function formatCount(n) {
 
 const count = (n) => Math.round(n).toLocaleString('en');
 
-/** "a 216³ grid over 100 generations" */
-export function describeRun({ size, generations }) {
-  return `a ${count(size)}³ grid over ${count(generations)} generation${generations === 1 ? '' : 's'}`;
+/** "a 216³ grid over 100 generations", or for a flat sandpile "a 50 × 50 pile over 1,000 generations" */
+export function describeRun({ mode, size, generations }) {
+  const grid = mode === 'sandpile' ? `${count(size)} × ${count(size)} pile` : `${count(size)}³ grid`;
+  return `a ${grid} over ${count(generations)} generation${generations === 1 ? '' : 's'}`;
 }
 
 /**
@@ -235,9 +272,13 @@ export function adviceFor(run, field) {
   };
   return {
     estimate: `About ${formatBytes(est.total)} for this run, by estimate.`,
-    parts: `Grids: ${count(run.size)}³ × ${count(est.frames)} = ${formatBytes(est.grids)}. `
-      + `Live cells: about ${formatCount(est.cells)} in all generations, ${formatBytes(est.cellBytes)}. `
-      + `View: ${formatBytes(est.view)}.`,
+    parts: run.mode === 'sandpile'
+      ? `Frames: ${count(run.size)}² × ${count(est.frames)} = ${formatBytes(est.grids)}. `
+        + `Points: at most ${formatCount(est.cells)}, built for the frame shown, ${formatBytes(est.cellBytes)}. `
+        + `View: ${formatBytes(est.view)}.`
+      : `Grids: ${count(run.size)}³ × ${count(est.frames)} = ${formatBytes(est.grids)}. `
+        + `Live cells: about ${formatCount(est.cells)} in all generations, ${formatBytes(est.cellBytes)}. `
+        + `View: ${formatBytes(est.view)}.`,
     cellsNote: run.mode === 'gameOfLife'
       ? 'Live cells are a guess before the run: under the default rules a pattern widens by about '
         + '0.4 cells a generation, with about 30% of it alive. Other rules can hold far fewer, or more.'
@@ -252,9 +293,12 @@ export function adviceFor(run, field) {
   };
 }
 
-/** The sandpile's Initial Sand popover: the 0-255 limit stays, and why. */
-export const SAND_ADVICE = 'Initial Sand stays between 0 and 255: each cell keeps its grains in one '
-  + 'byte, and 255 is the most one byte holds. Size and generations have no such limit.';
+/** The sandpile's Initial Sand popover: the limit on grains, and why. */
+export const SAND_ADVICE = 'The initial sand settles before generation 0, and every generation drops '
+  + `its grains at the centre. A run drops at most ${count(MAX_GRAINS)} grains in all: however they `
+  + 'are dropped, they topple about as often, and on a flat pile that grows with the square of the '
+  + `grains, so ${count(MAX_GRAINS)} settle in a few seconds and ten times as many would take `
+  + 'minutes. Grains that reach the edge fall off.';
 
 /** What Apply says before a run over CONFIRM_BYTES. */
 export function confirmText(run) {

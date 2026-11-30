@@ -306,6 +306,8 @@
           <div class="info-line grid-line grid-line--gameOfLife"><span class="label">Edge</span><span id="grid-edge-value" class="value">wraps around</span></div>
           <div class="info-line grid-line grid-line--rule30Stack"><span class="label">View</span><span class="value">stacked in 3D</span></div>
           <div class="info-line grid-line grid-line--sandpile"><span class="label">Initial sand</span><span id="grid-sand-value" class="value">0</span></div>
+          <div class="info-line grid-line grid-line--sandpile"><span class="label">Per generation</span><span id="grid-per-generation-value" class="value">1</span></div>
+          <div class="info-line grid-line grid-line--sandpile"><span class="label">Edge</span><span class="value">sand falls off</span></div>
           <!-- The precomputed modes' grid (src/hudSettings.js, #130); the advice hints are adviceControl.js's -->
           <form id="grid-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the grid" novalidate>
             <div class="explore-field">
@@ -335,11 +337,15 @@
               <div class="explore-field">
                 <label class="explore-field-label" for="sandpile-initial-sand">Initial sand, at the centre</label>
                 <button type="button" class="input-range-hint advice-hint" id="sandpile-initial-sand-range" popovertarget="sandpile-sand-advice">
-                  <span class="visually-hidden">Initial sand, allowed range </span><span>0 - 255</span><span class="advice-hint-icon" aria-hidden="true">?</span>
+                  <span class="visually-hidden">Initial sand, allowed range </span><span>0 - 100,000</span><span class="advice-hint-icon" aria-hidden="true">?</span>
                 </button>
                 <div id="sandpile-sand-advice" class="advice-popover" popover role="note" aria-label="Initial sand advice"></div>
               </div>
-              <input type="number" id="sandpile-initial-sand" class="glass-input" min="0" max="255" step="1" />
+              <input type="number" id="sandpile-initial-sand" class="glass-input" min="0" max="100000" step="1" />
+              <div class="explore-field">
+                <label class="explore-field-label" for="sandpile-per-generation">Grains per generation, at the centre</label>
+              </div>
+              <input type="number" id="sandpile-per-generation" class="glass-input" min="1" max="100000" step="1" />
             </div>
             <div id="grid-edge-row" role="radiogroup" aria-label="At the grid's edge">
               <div class="explore-field-label">At the edge</div>

@@ -78,6 +78,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          (loop.test.js), its settings and seeds, a painted one included (setup.test.js),
                          RLE read in and written out unchanged, and refused when it can't run (rle.test.js),
                          and painting: each tool, undo and redo, and the stamps as published (paint.test.js);
+                         sandpile/ checks the sandpile's engine: grains conserved, the order of topplings not
+                         mattering, the engine against the reference, and the 3 × 3 grid's recurrent piles
+                         against its spanning trees (pile.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -92,6 +95,10 @@ src/
   simulationModel.js     Builds the Three.js Points geometry from the history; updatePoints() per frame
   matrixFunctions.js     The automata: generateSimulation() and each mode's evolve step (the CPU reference);
                          convolve3D() here passes `state`'s settings to denseStep.js
+  sandpile/              The Abelian sandpile (#219), without `state`: pile.js, the engine (32-bit counts, an
+                         open edge, settling from a worklist); reference.js, the simple engine the tests check
+                         it against; run.js, a run's frames (one byte a cell, points built when shown);
+                         colors.js, the grains' colours
   denseStep.js           convolve3D(grid, {wrapping, rules, boundaryRules}): the dense Game of Life 3D (bounded) step, without
                          `state`, so Node can run it
   grid3D.js              Grid3D: a dense size³ Uint8Array plus an `active` list of live cells
@@ -429,9 +436,14 @@ src/
   never runs anything. A pattern written by `writeRle()` reads back the same, and reads in and
   writes out unchanged; `test/flat/rle.test.js` holds both.
 - `Grid3D` index is `x + y*size + z*size²`. `data` and `active` must agree. Write through
-  `set()`, or rebuild `active` after writing `data` directly (as the sandpile does).
-- Rule 30 has depth 1 and the sandpile lives in the `z = 0` plane, with heights capped at 255.
-  Rendering reads `matrixDepth` for that.
+  `set()`, or rebuild `active` after writing `data` directly.
+- Rule 30 has depth 1. Rendering reads `matrixDepth` for that.
+- **The sandpile never loses a grain but off its edge** (`src/sandpile/`, #219). Its edge is
+  always open, whatever the wrapping setting, so every pile settles, and settles to exactly what
+  `reference.js` gives: `npm test` checks both. Counts are 32-bit while a pile settles. Its frames
+  aren't `Grid3D`s: a `SandpileFrame` keeps one byte a cell of its one layer, which clips only a
+  drop frame's centre (the picture, never the pile), and builds its `active` list on each read.
+  A run drops at most `MAX_GRAINS` in all, since topplings grow with the square of the grains.
 - Game of Life 3D (bounded) boundary rules (corner, edge, face) apply only when grid wrapping is off.
   Isolation and overcrowding are always derived from survival, never set by hand.
 - **The GPU gives exactly the CPU's generations**, cell for cell, wrapping or not, with the
@@ -529,10 +541,10 @@ src/
 
 - **`npm run deploy` publishes to the world immediately.** Only a maintainer runs it, from `main`,
   as a step of [RELEASING.md](RELEASING.md). Agents never deploy.
-- **Memory is `size³ × generations` bytes**, all held at once (Rule 30 and the sandpile too:
-  `Grid3D` always allocates the whole cube), plus each generation's `active` list, which costs
-  far more per live cell (an array of three numbers each). With the GPU the step is no longer the
-  limit: memory and rendering are (README §4). The precomputed modes have no size or generation
+- **Memory is `size³ × generations` bytes**, all held at once (Rule 30's stacked view too:
+  `Grid3D` always allocates the whole cube; the sandpile keeps `size²` a frame, #219), plus
+  each generation's `active` list, which costs far more per live cell (an array of three numbers
+  each). With the GPU the step is no longer the limit: memory and rendering are (README §4). The precomputed modes have no size or generation
   cap (#123), only advice: `memoryAdvice.js` estimates a run, and above `CONFIRM_BYTES` Apply
   asks first. That threshold is the line that is tested: a change to it, to the estimate, or to
   what a run holds is tested with runs at the threshold, on the GPU and on the CPU, in each

@@ -8,9 +8,10 @@
 // - In the precomputed modes, Game of Life 3D (bounded), Rule 30's stacked 3D view, the sine wave
 //   and the sandpile, the Grid, Seed and Rules boxes' gears open popovers beside their box, whose
 //   Apply computes the run again. Grid: size and generations (the stacked view's size follows its
-//   generations; the sandpile's follows them until it is changed), the sandpile's initial sand,
-//   and the bounded mode's edge: wrapping around, or walls with their own corner, edge and face
-//   rules. Seed: the bounded mode's shape. Rules: its birth and survival.
+//   generations; the sandpile's follows the grains it drops until it is changed), the sandpile's
+//   initial sand and grains per generation (#219), and the bounded mode's edge: wrapping around,
+//   or walls with their own corner, edge and face rules. Seed: the bounded mode's shape. Rules:
+//   its birth and survival.
 // - Rule 30 is a flat mode (src/flat/, #215). Its stacked 3D view, Rule 30 with 3D on as it was
 //   before, is the precomputed mode 'rule30Stack', which the Mode popover doesn't list: Rule 30's
 //   Board popover opens it (openStackedRule30()), and its Grid popover goes back to the flat view.
@@ -23,7 +24,7 @@ import { initSimulation } from './simulationModel.js';
 import { openPopover, closePopover, isPopoverOpen, placeOpenPopover } from './explore/popover.js';
 import { parseCounts } from './explore/seed.js';
 import { parseWalls } from './explore/setup.js';
-import { rule30Size, sandpileSize, needsConfirmation, confirmText, MAX_SAND } from './memoryAdvice.js';
+import { rule30Size, sandpileSize, sandpileGrains, needsConfirmation, confirmText, MAX_GRAINS } from './memoryAdvice.js';
 import { initAdvice, refreshAdvice, closeAdvice } from './adviceControl.js';
 import { boundedShape } from './shapeGenerators.js';
 import { FLAT_MODES } from './flat/modes.js';
@@ -125,6 +126,7 @@ function runOf(mode) {
     size: mode === 'rule30Stack' ? rule30Size(generations, true) : values.size ?? 50,
     is3D,
     initialSand: state.sandpileParams?.initialSand ?? 0,
+    perGeneration: state.sandpileParams?.perGeneration ?? 1,
     wrap: state.gridWrapping ?? true,
     walls: Object.fromEntries(WALLS.map((w) => [w.key, {
       birth: state.boundaryRules[w.state].birth, survival: state.boundaryRules[w.state].survival,
@@ -144,7 +146,9 @@ function adviceRun(run) {
   const { generations, size } = run;
   if (run.mode === 'rule30Stack') return { mode: 'rule30_2D', size, generations };
   if (run.mode === 'sineWave') return { mode: 'sineWave', size, generations };
-  if (run.mode === 'sandpile') return { mode: 'sandpile', size, generations, initialSand: run.initialSand };
+  if (run.mode === 'sandpile') {
+    return { mode: 'sandpile', size, generations, initialSand: run.initialSand, perGeneration: run.perGeneration };
+  }
   const { key, size: shapeSize, density, regionSize } = run.shape;
   return {
     mode: 'gameOfLife', size, generations,
@@ -164,7 +168,10 @@ export async function startRun(run) {
   state.modeValues[mode] = { ...state.modeValues[mode], size: run.size, generations: run.generations };
   state.sim_size = run.size;
   state.sim_generations = run.generations;
-  if (mode === 'sandpile') state.sandpileParams.initialSand = run.initialSand;
+  if (mode === 'sandpile') {
+    state.sandpileParams.initialSand = run.initialSand;
+    state.sandpileParams.perGeneration = run.perGeneration;
+  }
   if (mode === 'rule30Stack') state.shapeKey = 'rule30';
   if (mode === 'gameOfLife') {
     const { key, size, density, regionSize } = run.shape;
@@ -212,6 +219,7 @@ export function showBoxes() {
   setText('sim-generations-value', n(state.sim_generations));
   setText('grid-edge-value', run.wrap ? 'wraps around' : 'walls');
   setText('grid-sand-value', n(run.initialSand));
+  setText('grid-per-generation-value', n(run.perGeneration));
   const shape = shapeByKey(run.shape.key);
   setText('shape-name-value', shape.name);
   setText('shape-size-value', String(run.shape.size));
@@ -360,13 +368,24 @@ function wireGrid() {
   const generations = byId('sim-generations');
   const size = byId('sim-size');
   if (!generations || !size) return;
-  // The stacked view's size follows its generations; the sandpile's starts from them
-  generations.addEventListener('input', () => {
+  // The stacked view's size follows its generations; the sandpile's starts from the grains it drops
+  const follow = () => {
     const mode = state.simulationMode;
     const gens = Math.max(1, parseInt(generations.value, 10) || 1);
     if (mode === 'rule30Stack') size.value = String(rule30Size(gens, true));
-    else if (mode === 'sandpile') size.value = String(sandpileSize(gens));
-  });
+    else if (mode === 'sandpile') {
+      const { initialSand, perGeneration } = gridDraft();
+      const grains = sandpileGrains({
+        generations: gens,
+        initialSand: Math.max(0, initialSand || 0),
+        perGeneration: Math.max(1, perGeneration || 1),
+      });
+      size.value = String(sandpileSize(grains));
+    }
+  };
+  for (const id of ['sim-generations', 'sandpile-initial-sand', 'sandpile-per-generation']) {
+    byId(id).addEventListener('input', follow);
+  }
   for (const id of ['grid-edge-wrap', 'grid-edge-walls']) byId(id).addEventListener('change', showWallFields);
   wire('grid-change', 'grid-popover', fillGrid, () => {
     if (state.simulationMode === 'rule30Stack' && byId('rule30-flat').checked) {
@@ -377,8 +396,12 @@ function wireGrid() {
     const run = gridDraft();
     if (!Number.isInteger(run.generations) || run.generations < 1) throw new Error('Generations must be a whole number, 1 or more.');
     if (!Number.isInteger(run.size) || run.size < 1) throw new Error('Size must be a whole number, 1 or more.');
-    if (!Number.isInteger(run.initialSand) || run.initialSand < 0 || run.initialSand > MAX_SAND) {
-      throw new Error(`Initial sand must be a whole number from 0 to ${MAX_SAND}.`);
+    if (run.mode === 'sandpile') {
+      if (!Number.isInteger(run.initialSand) || run.initialSand < 0) throw new Error('Initial sand must be a whole number, 0 or more.');
+      if (!Number.isInteger(run.perGeneration) || run.perGeneration < 1) throw new Error('Grains per generation must be a whole number, 1 or more.');
+      if (sandpileGrains(run) > MAX_GRAINS) {
+        throw new Error(`A run drops at most ${n(MAX_GRAINS)} grains: the initial sand plus grains per generation × generations. More would take minutes to settle.`);
+      }
     }
     if (run.mode === 'gameOfLife' && !run.wrap) run.walls = wallsFrom(parseWalls(wallTexts()));
     return run;
@@ -392,6 +415,7 @@ function fillGrid() {
   byId('sim-generations').value = String(run.generations);
   byId('rule30-flat').checked = false;
   byId('sandpile-initial-sand').value = String(run.initialSand);
+  byId('sandpile-per-generation').value = String(run.perGeneration);
   byId('grid-edge-wrap').checked = run.wrap;
   byId('grid-edge-walls').checked = !run.wrap;
   for (const w of WALLS) {
@@ -403,7 +427,7 @@ function fillGrid() {
   byId('grid-sand-row').hidden = mode !== 'sandpile';
   byId('grid-edge-row').hidden = mode !== 'gameOfLife';
   setText('grid-size-about', mode === 'sandpile'
-    ? 'The sandpile spreads as its grains pile up, so its size follows the generations as you change them; you can still set it yourself.' : '');
+    ? 'The sandpile spreads as its grains pile up, so its size follows the grains it drops as you change them, wide enough that none fall off; you can still set it yourself. Grains that reach the edge fall off.' : '');
   byId('grid-size-about').hidden = mode !== 'sandpile';
   setText('grid-rule30-about', 'The stacked view starts from one cell in the middle, and its size follows its generations, so it has only those to set. It holds every generation in memory; the flat view keeps only the current layer, and runs without end.');
   setText('grid-note', 'Applying computes the run again, from generation 0.');
@@ -417,6 +441,7 @@ function gridDraft() {
   run.generations = int('sim-generations');
   run.size = run.mode === 'rule30Stack' ? rule30Size(Math.max(1, run.generations || 1), true) : int('sim-size');
   run.initialSand = int('sandpile-initial-sand');
+  run.perGeneration = int('sandpile-per-generation');
   run.wrap = byId('grid-edge-wrap').checked;
   return run;
 }
