@@ -5,12 +5,15 @@
 //
 // - The gear in the HUD panel's title, or the control bar's, opens the Mode popover, which picks
 //   the mode. Each mode keeps its own settings, so switching back to one runs it as it was.
-// - In the precomputed modes, Game of Life 3D (bounded), Rule 30, the sine wave and the sandpile,
-//   the Grid, Seed and Rules boxes' gears open popovers beside their box, whose Apply computes the
-//   run again. Grid: size and generations (Rule 30's size follows its generations; the sandpile's
-//   follows them until it is changed), Rule 30's 3D, the sandpile's initial sand, and the bounded
-//   mode's edge: wrapping around, or walls with their own corner, edge and face rules. Seed: the
-//   bounded mode's shape. Rules: its birth and survival.
+// - In the precomputed modes, Game of Life 3D (bounded), Rule 30's stacked 3D view, the sine wave
+//   and the sandpile, the Grid, Seed and Rules boxes' gears open popovers beside their box, whose
+//   Apply computes the run again. Grid: size and generations (the stacked view's size follows its
+//   generations; the sandpile's follows them until it is changed), the sandpile's initial sand,
+//   and the bounded mode's edge: wrapping around, or walls with their own corner, edge and face
+//   rules. Seed: the bounded mode's shape. Rules: its birth and survival.
+// - Rule 30 is a flat mode (src/flat/, #215). Its stacked 3D view, Rule 30 with 3D on as it was
+//   before, is the precomputed mode 'rule30Stack', which the Mode popover doesn't list: Rule 30's
+//   Board popover opens it (openStackedRule30()), and its Grid popover goes back to the flat view.
 //
 // Above a high memory estimate, Apply asks first (#123), in the popover: Run anyway, or Change
 // settings. Cancel, Esc or a click outside changes nothing (popover.js).
@@ -24,6 +27,7 @@ import { rule30Size, sandpileSize, needsConfirmation, confirmText, MAX_SAND } fr
 import { initAdvice, refreshAdvice, closeAdvice } from './adviceControl.js';
 import { boundedShape } from './shapeGenerators.js';
 import { FLAT_MODES } from './flat/modes.js';
+import { defaultRule30Setup } from './flat/rule30Setup.js';
 
 /** The modes the Mode popover offers, in its order; Contest opens from its banner. */
 export const MODES = [
@@ -41,7 +45,7 @@ export const MODES = [
   },
   {
     id: 'rule30', name: 'Rule 30', kind: 'Cellular',
-    about: "A one-dimensional cellular automaton that generates complex, seemingly random patterns from simple rules. Each cell's state depends on its left, centre and right neighbours, producing fractal-like structures.",
+    about: "A one-dimensional cellular automaton that generates complex, seemingly random patterns from simple rules. Each cell's state depends on its left, centre and right neighbours. It draws flat: each generation is a row down the board, which scrolls without end, and you set the seed by clicking cells in the top row. With 3D on, it runs the lab's 2D variant, a layer a generation, shown flat or stacked in 3D. It computes on the CPU, in a background thread, and steps and plays backwards too.",
   },
   {
     id: 'sineWave', name: 'Sine Wave', kind: 'Continuous',
@@ -54,7 +58,7 @@ export const MODES = [
 ];
 
 /** The modes computed in full before they play, whose settings this module holds. */
-const PRECOMPUTED = ['gameOfLife', 'rule30', 'sineWave', 'sandpile'];
+const PRECOMPUTED = ['gameOfLife', 'rule30Stack', 'sineWave', 'sandpile'];
 
 /** The bounded mode's shapes, their fields' names, and the largest size each takes. */
 const SHAPES = [
@@ -113,12 +117,12 @@ export function openModePopover() {
 function runOf(mode) {
   const values = state.modeValues[mode] ?? {};
   const generations = values.generations ?? 100;
-  const is3D = Boolean(values.is3D);
+  const is3D = mode === 'rule30Stack'; // Rule 30 with 3D on, stacked
   const key = state.lifeShapeKey ?? 'cube';
   return {
     mode,
     generations,
-    size: mode === 'rule30' ? rule30Size(generations, is3D) : values.size ?? 50,
+    size: mode === 'rule30Stack' ? rule30Size(generations, true) : values.size ?? 50,
     is3D,
     initialSand: state.sandpileParams?.initialSand ?? 0,
     wrap: state.gridWrapping ?? true,
@@ -138,7 +142,7 @@ function defaultParams(key) {
 function adviceRun(run) {
   if (!run || !PRECOMPUTED.includes(run.mode)) return null;
   const { generations, size } = run;
-  if (run.mode === 'rule30') return { mode: run.is3D ? 'rule30_2D' : 'rule30', size, generations };
+  if (run.mode === 'rule30Stack') return { mode: 'rule30_2D', size, generations };
   if (run.mode === 'sineWave') return { mode: 'sineWave', size, generations };
   if (run.mode === 'sandpile') return { mode: 'sandpile', size, generations, initialSand: run.initialSand };
   const { key, size: shapeSize, density, regionSize } = run.shape;
@@ -153,15 +157,15 @@ export async function startRun(run) {
   const { mode } = run;
   closeAdvice();
   state.simulationMode = mode;
-  state.useRule30 = mode === 'rule30' && !run.is3D;
-  state.useRule30_2D = mode === 'rule30' && run.is3D; // the engine's name for Rule 30 in 3D
+  state.useRule30 = false; // Rule 30 (1D) is drawn flat (src/flat/, #215)
+  state.useRule30_2D = mode === 'rule30Stack'; // the engine's name for Rule 30 in 3D
   state.useSineWave = mode === 'sineWave';
   state.useSandpile = mode === 'sandpile';
-  state.modeValues[mode] = { ...state.modeValues[mode], size: run.size, generations: run.generations, is3D: run.is3D };
+  state.modeValues[mode] = { ...state.modeValues[mode], size: run.size, generations: run.generations };
   state.sim_size = run.size;
   state.sim_generations = run.generations;
   if (mode === 'sandpile') state.sandpileParams.initialSand = run.initialSand;
-  if (mode === 'rule30') state.shapeKey = 'rule30';
+  if (mode === 'rule30Stack') state.shapeKey = 'rule30';
   if (mode === 'gameOfLife') {
     const { key, size, density, regionSize } = run.shape;
     const noise = shapeByKey(key).noise;
@@ -184,6 +188,11 @@ export async function startRun(run) {
   showBoxes();
 }
 
+/** Rule 30's stacked 3D view, from Rule 30's Board popover: its own precomputed run. */
+export function openStackedRule30() {
+  return startRun(runOf('rule30Stack'));
+}
+
 /** Isolation and overcrowding: the counts below and above every survival count. */
 function deathRules(survival, neighbours) {
   if (!survival.length) return { isolation: [], overcrowding: [] };
@@ -202,7 +211,6 @@ export function showBoxes() {
   setText('sim-size-value', n(state.sim_size));
   setText('sim-generations-value', n(state.sim_generations));
   setText('grid-edge-value', run.wrap ? 'wraps around' : 'walls');
-  setText('grid-3d-value', run.is3D ? 'on' : 'off');
   setText('grid-sand-value', n(run.initialSand));
   const shape = shapeByKey(run.shape.key);
   setText('shape-name-value', shape.name);
@@ -321,7 +329,8 @@ function wireMode() {
     return option;
   }));
   wire('hud-change-mode', 'mode-popover', () => {
-    modeDraft = state.simulationMode; // in Contests, none of the list's modes
+    // In Contests, none of the list's modes; Rule 30's stacked view is Rule 30
+    modeDraft = state.simulationMode === 'rule30Stack' ? 'rule30' : state.simulationMode;
     showModeDraft();
   }, () => {
     if (modeDraft === state.simulationMode) return { mode: 'none' }; // already running
@@ -351,16 +360,20 @@ function wireGrid() {
   const generations = byId('sim-generations');
   const size = byId('sim-size');
   if (!generations || !size) return;
-  // Rule 30's size follows its generations; the sandpile's starts from them
+  // The stacked view's size follows its generations; the sandpile's starts from them
   generations.addEventListener('input', () => {
     const mode = state.simulationMode;
     const gens = Math.max(1, parseInt(generations.value, 10) || 1);
-    if (mode === 'rule30') size.value = String(rule30Size(gens, byId('rule30-3d').checked));
+    if (mode === 'rule30Stack') size.value = String(rule30Size(gens, true));
     else if (mode === 'sandpile') size.value = String(sandpileSize(gens));
   });
-  byId('rule30-3d').addEventListener('change', () => generations.dispatchEvent(new Event('input', { bubbles: true })));
   for (const id of ['grid-edge-wrap', 'grid-edge-walls']) byId(id).addEventListener('change', showWallFields);
   wire('grid-change', 'grid-popover', fillGrid, () => {
+    if (state.simulationMode === 'rule30Stack' && byId('rule30-flat').checked) {
+      // Back to Rule 30's flat view, with 3D on: the 2D variant's current layer
+      state.rule30 = Object.freeze({ ...(state.rule30 ?? defaultRule30Setup()), is3D: true });
+      return { mode: 'rule30' };
+    }
     const run = gridDraft();
     if (!Number.isInteger(run.generations) || run.generations < 1) throw new Error('Generations must be a whole number, 1 or more.');
     if (!Number.isInteger(run.size) || run.size < 1) throw new Error('Size must be a whole number, 1 or more.');
@@ -377,7 +390,7 @@ function fillGrid() {
   const mode = run.mode;
   byId('sim-size').value = String(run.size);
   byId('sim-generations').value = String(run.generations);
-  byId('rule30-3d').checked = run.is3D;
+  byId('rule30-flat').checked = false;
   byId('sandpile-initial-sand').value = String(run.initialSand);
   byId('grid-edge-wrap').checked = run.wrap;
   byId('grid-edge-walls').checked = !run.wrap;
@@ -385,14 +398,14 @@ function fillGrid() {
     byId(`wall-${w.key}-birth`).value = counts(run.walls[w.key].birth);
     byId(`wall-${w.key}-survival`).value = counts(run.walls[w.key].survival);
   }
-  byId('grid-size-row').hidden = mode === 'rule30';
-  byId('grid-rule30-row').hidden = mode !== 'rule30';
+  byId('grid-size-row').hidden = mode === 'rule30Stack';
+  byId('grid-rule30-row').hidden = mode !== 'rule30Stack';
   byId('grid-sand-row').hidden = mode !== 'sandpile';
   byId('grid-edge-row').hidden = mode !== 'gameOfLife';
   setText('grid-size-about', mode === 'sandpile'
     ? 'The sandpile spreads as its grains pile up, so its size follows the generations as you change them; you can still set it yourself.' : '');
   byId('grid-size-about').hidden = mode !== 'sandpile';
-  setText('grid-rule30-about', "Rule 30's size follows its generations, so it has only those to set.");
+  setText('grid-rule30-about', 'The stacked view starts from one cell in the middle, and its size follows its generations, so it has only those to set. It holds every generation in memory; the flat view keeps only the current layer, and runs without end.');
   setText('grid-note', 'Applying computes the run again, from generation 0.');
   showWallFields();
 }
@@ -402,8 +415,7 @@ function gridDraft() {
   const run = runOf(state.simulationMode);
   const int = (id) => (byId(id).value.trim() === '' ? NaN : Number(byId(id).value));
   run.generations = int('sim-generations');
-  run.is3D = byId('rule30-3d').checked;
-  run.size = run.mode === 'rule30' ? rule30Size(Math.max(1, run.generations || 1), run.is3D) : int('sim-size');
+  run.size = run.mode === 'rule30Stack' ? rule30Size(Math.max(1, run.generations || 1), true) : int('sim-size');
   run.initialSand = int('sandpile-initial-sand');
   run.wrap = byId('grid-edge-wrap').checked;
   return run;

@@ -77,7 +77,10 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          backward under any budget (history.test.js), the run loop on a fake clock
                          (loop.test.js), its settings and seeds, a painted one included (setup.test.js),
                          RLE read in and written out unchanged, and refused when it can't run (rle.test.js),
-                         and painting: each tool, undo and redo, and the stamps as published (paint.test.js)
+                         and painting: each tool, undo and redo, and the stamps as published (paint.test.js);
+                         Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
+                         the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
+                         by jumps under any budget, the 2D variant backward, and its settings and seeds
 src/
   main.js                Boot: Game of Life 3D (unbounded) (startExplore()) by default, or initSimulation(); then animate()
   browser.js             detectBrowser(): the browser's name and version, from navigator.userAgentData or the
@@ -107,18 +110,20 @@ src/
                          popovers, whose Apply runs initSimulation() again, asking first above a high
                          memory estimate (#123); each mode keeps its own settings
   gpu/device.js          WebGPU status ('ready', 'no-webgpu', 'no-adapter', 'device-failed') and the one GPUDevice
-  gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D) on the GPU: evolveOnGpu() yields each generation
+  gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D; only the 2D variant's stacked view is
+                         reached since #215) on the GPU: evolveOnGpu() yields each generation
   gpu/computeControl.js  The GPU compute toggle: its GPU/CPU badge, the remembered choice, the "why not" popover
   gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's;
                          compareFlatGpuWithCpu() and compareFlatAll() for Game of Life 2D, forward and backward
   shaders/*.wgsl         The WGSL shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D), life2d.wgsl (Game of Life
                          2D's step and live count), compute; flatView.wgsl, the flat view's draw
-  flat/                  The flat modes (#210): Game of Life 2D, on a board drawn flat
+  flat/                  The flat modes (#210): Game of Life 2D and Rule 30 (#215), on a board drawn flat
   flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
   flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(): the mode's life, its run's Worker and
                          the HUD's readouts; the control bar's flatTogglePlay(), flatStep(), flatRestart(), etc.;
                          openFlatPaint(): Paint, whose Use starts a new run from the painted board (#214)
-  flat/hud.js            The Board box's popover (size, edge, rule, seed, a painted one kept), whose Apply starts
+  flat/hud.js            The Board box's popover (size, edge, rule, seed, a painted one kept; in Rule 30, 3D, the
+                         2D variant's view, flat or stacked, and Rule 30's seeds), whose Apply starts
                          a new run; the scrub bar
   flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place(), copyBoard(), forEachLive(),
                          bounds(), crop(), paste() (no DOM; tested in Node)
@@ -130,12 +135,21 @@ src/
                          preview on a 2D canvas over the board, Import… and Export, copy and paste, Use and Cancel
   flat/rules.js          validateRules() (0 to 8, refuses B0), parseRule() and ruleText() for B…/S… (tested in Node)
   flat/life.js           LifeStepper: one generation of a board, 32 cells at a time, wrapping or walled (tested in Node)
-  flat/reference.js      ReferenceLife: one byte a cell, counted one by one; what the tests check life.js against
+  flat/reference.js      ReferenceLife: one byte a cell, counted one by one; what the tests check life.js against;
+                         ReferenceRule30, the same for rule30.js
+  flat/rule30.js         rule30Row() (Rule 30 (1D), a row 32 cells at a time) and Rule30Stepper2D (the lab's 2D
+                         variant, LifeStepper's calls), wrapping or walled (#215) (tested in Node)
+  flat/line.js           LineRun: Rule 30 (1D)'s run, a window of the latest rows that scrolls without end, going
+                         backward from row keyframes; FlatRun's calls (#215) (tested in Node)
+  flat/rule30Setup.js    Rule 30's settings (state.rule30): 1D or 3D, each one's board and seed, the seed row's
+                         clicked cells (withSeedCell()), rule30SeedBoard() (tested in Node)
   flat/history.js        FlatRun: a run that goes backward, from keyframes and the latest generations, over an
-                         engine: CpuEngine, or the GPU's, whose keyframes arrive late (tested in Node)
+                         engine: CpuEngine (Life, or Rule 30's 2D variant), or the GPU's, whose keyframes arrive
+                         late (tested in Node)
   flat/gpuEngine.js      GpuEngine (#213): the cells in two GPU buffers stepped by shaders/life2d.wgsl, the recent
                          generations in a GPU ring, keyframes and the live count read back; batches sized to the GPU
-  flat/loop.js           FlatLoop: the run's loop and its messages: play either way, step, seek, rate, frames; in
+  flat/loop.js           FlatLoop: the run's loop and its messages: play either way, step, seek, rate, frames;
+                         makeFlatRun() picks the run by the start's automaton (life, rule30, rule30_2D); in
                          the Worker on the CPU, on the page on the GPU, waiting for the GPU between turns
   flat/run.worker.js     The Web Worker that serves one FlatLoop, on the CPU
   flat/setup.js          The settings (state.flat): defaultSetup(), readSetup(), SEEDS, seedBoard(), and a painted or
@@ -369,6 +383,15 @@ src/
   paints a copy of the board shown; while it is open, `flatFrame()` draws the painted board, not
   the run's frames, and the control bar's handlers do nothing. Use never edits the run: it puts
   the board in `state.flat` as the seed and starts a new run, in a fresh Worker, in the same view.
+- **Rule 30 is a flat mode too** (`simulationMode === 'rule30'`, #215), with its settings in
+  `state.rule30` (`flat/rule30Setup.js`). It computes on the CPU only, in the Worker: the GPU
+  toggle picks only what draws it. Rule 30 (1D) runs as a `LineRun` (`flat/line.js`), whose
+  board is the window of rows the view shows; while its top row is generation 0, the view's
+  seed-row tool takes clicks there (a tool with `painting: false`). It has no Paint. Its stacked
+  3D view is a precomputed mode of its own, `rule30Stack` (`useRule30_2D`), which the Mode popover
+  doesn't list: Rule 30's Board popover opens it (`openStackedRule30()`, through
+  `setFlatHooks()`), and its Grid popover goes back to the flat view. `useRule30`, the 1D
+  precomputed run, is never set any more.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -384,7 +407,7 @@ src/
   own scene into `state.renderer`, only when something changed, and turns `state.controls` off.
   Closing it disposes of its scene and controls and gives the view back. Never create a renderer
   or a canvas for it.
-- **GPU first, CPU after.** For Game of Life 3D (bounded) and Rule 30, `generateSimulation()` runs
+- **GPU first, CPU after.** For Game of Life 3D (bounded) and Rule 30's stacked view, `generateSimulation()` runs
   `evolveOnGpu()` when `state.gpuCompute` is on and a device is ready, then its CPU loop computes
   whatever generations remain: all of them if the GPU was off or unavailable, the rest if the
   device was lost part way. Sine Wave and the sandpile run on the CPU only.
@@ -395,7 +418,11 @@ src/
   unused high bits stay 0. Both flat-view backends read that layout as it is, and the engine
   keeps the unused bits 0.
 - **Game of Life 2D's engine gives exactly the reference's cells** (`flat/reference.js`), and a
-  generation reached going backward is the one going forward made, bit for bit. Its boards are
+  generation reached going backward is the one going forward made, bit for bit. So do Rule 30's
+  on the flat view (`flat/rule30.js`, against `ReferenceRule30`), and Rule 30 (1D)'s window
+  (`flat/line.js`) holds the same rows however it reached its generation. With wrapping on, the
+  2D variant's step gives `evolveRule30_2D()`'s layers; with walls it differs from it on purpose:
+  the old step clamps neighbours to the grid, the flat view has nothing beyond its walls. Its boards are
   at least 3 a side, and B0 is refused there too.
 - **RLE comes from strangers** (`flat/rle.js`, #214): a pattern file or a paste is read only
   through `readRle()`, which checks every count, size and character before it makes a board, and

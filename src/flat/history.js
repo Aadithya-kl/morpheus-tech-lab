@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// A Game of Life 2D run that can go backward (#212). Life can't be run backward, so the run
+// A Game of Life 2D run that can go backward (#212), or one of Rule 30's 2D variant (#215). Life can't be run backward, so the run
 // keeps some generations and rebuilds the rest forward from them:
 //
 // - Keyframes: generation 0, always, and every K-th generation, under a byte budget. When they
@@ -19,6 +19,7 @@
 
 import { Board, copyBoard } from './board.js';
 import { LifeStepper } from './life.js';
+import { Rule30Stepper2D } from './rule30.js';
 
 /** Keyframes, at most, in bytes of board. */
 export const KEYFRAME_BYTES = 192 * 1024 * 1024;
@@ -37,12 +38,15 @@ export const KEYFRAME_EVERY = 16;
  * - load(words): makes these words the current generation.
  * - live(): the live cells now, or the last count known; frameWords(): a copy of the current
  *   words to show, or null if the view draws them where they are.
- * The CPU's engine, below, holds them in a Board.
+ * The CPU's engine, below, holds them in a Board. It steps Game of Life 2D, or with `automaton`
+ * 'rule30_2D', Rule 30's 2D variant (rule30.js, #215), which has no rules to set.
  */
 export class CpuEngine {
-  constructor({ seed, rules, edge }) {
+  constructor({ seed, rules, edge, automaton = 'life' }) {
     const { width, height } = seed;
-    this.stepper = new LifeStepper({ width, height, rules, edge });
+    this.stepper = automaton === 'rule30_2D'
+      ? new Rule30Stepper2D({ width, height, edge })
+      : new LifeStepper({ width, height, rules, edge });
     this.board = copyBoard(seed);
     this.spare = new Board(width, height);
   }
@@ -85,19 +89,20 @@ export class FlatRun {
   /**
    * @param {object} options
    * @param {Board} options.seed - generation 0; copied
-   * @param {{birth: number[], survival: number[]}} options.rules
+   * @param {{birth: number[], survival: number[]} | null} options.rules - null for Rule 30
    * @param {'wrap' | 'walls'} options.edge
+   * @param {'life' | 'rule30_2D'} [options.automaton] - what steps the board: Game of Life 2D by default
    * @param {number} [options.keyframeBytes]
    * @param {number} [options.recentBytes]
    * @param {number} [options.every] - K at first
-   * @param {(options: {seed: Board, rules: object, edge: string, recentSlots: number}) => object} [options.engine] -
+   * @param {(options: {seed: Board, rules: object, edge: string, automaton: string, recentSlots: number}) => object} [options.engine] -
    *   makes the engine; a CpuEngine without it
    */
-  constructor({ seed, rules, edge, keyframeBytes = KEYFRAME_BYTES, recentBytes = RECENT_BYTES, every = KEYFRAME_EVERY, engine = (o) => new CpuEngine(o) }) {
+  constructor({ seed, rules, edge, automaton = 'life', keyframeBytes = KEYFRAME_BYTES, recentBytes = RECENT_BYTES, every = KEYFRAME_EVERY, engine = (o) => new CpuEngine(o) }) {
     this.frameBytes = seed.words.byteLength;
     this.recentLimit = Math.max(2, Math.floor(recentBytes / this.frameBytes));
     // One slot more than the limit: a generation is kept just before the oldest is dropped
-    this.engine = engine({ seed, rules, edge, recentSlots: this.recentLimit + 1 });
+    this.engine = engine({ seed, rules, edge, automaton, recentSlots: this.recentLimit + 1 });
     this.generation = 0;
     /** The furthest generation reached, so the furthest a scrub can go without new work. */
     this.reached = 0;

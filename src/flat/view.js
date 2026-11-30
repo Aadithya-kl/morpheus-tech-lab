@@ -47,8 +47,9 @@ export class FlatView {
     this.pinch = null; // the distance between two pointers, while pinching
     /**
      * What a drag does instead of panning, or null: {down(cell, event) → true if it takes the drag,
-     * move(cell, event), up(cell, event), cancel(), hover(cell | null)}. A cell is [x, y], whole
-     * cells, maybe off the board.
+     * move(cell, event), up(cell, event), cancel(), hover(cell | null), painting?}. A cell is [x, y],
+     * whole cells, maybe off the board. A tool with `painting: false` takes clicks without being a
+     * paint tool: no crosshair, and a double click still fits the board.
      */
     this.tool = null;
     this.drawing = null; // the pointerId the tool has, while it has one
@@ -93,7 +94,7 @@ export class FlatView {
     canvas.setAttribute('aria-label', 'The board. Drag to pan, scroll or pinch to zoom; arrow keys pan, + and − zoom, F fits the board to the view.');
     this.stage.prepend(canvas);
     this.canvas = canvas;
-    canvas.classList.toggle('is-painting', Boolean(this.tool));
+    canvas.classList.toggle('is-painting', isPainting(this.tool));
     this.wire(canvas);
     this.sizeCanvas();
     this.renderer = make(canvas);
@@ -176,7 +177,7 @@ export class FlatView {
     if (this.drawing !== null) this.tool?.cancel();
     this.drawing = null;
     this.tool = tool;
-    this.canvas?.classList.toggle('is-painting', Boolean(tool));
+    this.canvas?.classList.toggle('is-painting', isPainting(tool));
   }
 
   /** The board point at the middle of the view, and CSS pixels per cell. */
@@ -318,7 +319,7 @@ export class FlatView {
       this.changed();
     }, { passive: false });
     canvas.addEventListener('dblclick', () => {
-      if (!this.tool) this.fit(); // with a tool, a double click is two clicks of it
+      if (!isPainting(this.tool)) this.fit(); // with a painting tool, a double click is two clicks of it
     });
     canvas.addEventListener('keyup', (e) => {
       if (e.key === ' ') this.spaceDown = false;
@@ -328,7 +329,7 @@ export class FlatView {
     });
     canvas.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === ' ' && this.tool) {
+      if (e.key === ' ' && isPainting(this.tool)) {
         e.preventDefault();
         this.spaceDown = true;
         return;
@@ -347,6 +348,11 @@ export class FlatView {
       this.changed();
     });
   }
+}
+
+// A tool paints unless it says it doesn't (Rule 30 (1D)'s seed row, #215)
+function isPainting(tool) {
+  return Boolean(tool) && tool.painting !== false;
 }
 
 function middle(pointers) {

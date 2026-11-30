@@ -5,21 +5,32 @@
 // goes to any generation the run has reached. A seed painted or imported (#214) stays on the
 // popover's list, as Your pattern, until another seed is applied. The popover opens through explore/popover.js, as
 // every HUD popover does.
+//
+// In Rule 30 (#215) the same popover sets state.rule30 instead: 1D or, with 3D on, the lab's 2D
+// variant, each with its own board and seed, and no rule to set. With 3D on it also offers the
+// stacked 3D view, which is the precomputed run Rule 30 with 3D had before (hudSettings.js); its
+// Apply leaves the flat view for it.
 
 import { state } from '../state.js';
 import { openPopover, closePopover, isPopoverOpen, placeOpenPopover } from '../explore/popover.js';
 import { readSetup, SEEDS, MAX_SIDE, PATTERN } from './setup.js';
 import { MIN_SIDE } from './life.js';
 import { ruleText } from './rules.js';
+import { readRule30Setup, rule30Board, RULE30_SEEDS, CELLS } from './rule30Setup.js';
 // flat.js imports this module too; each only calls the other's functions after both have loaded
 import { flatCanDraw, flatSeek } from './flat.js';
 
 let wired = false;
-let hooks = { restart: () => {} };
+let hooks = { restart: () => {}, stacked: () => {} };
+
+const isRule30 = () => state.simulationMode === 'rule30';
+/** The board's fields, which the stacked 3D view doesn't use. */
+const FIELDS = ['flat-width', 'flat-height', 'flat-seed', 'flat-edge-wrap', 'flat-edge-walls', 'flat-density'];
 
 /**
  * Wires the Board popover and the scrub bar, once.
- * @param {{restart: () => void}} options - restart: starts a new run with state.flat
+ * @param {{restart: () => void, stacked: () => void}} options - restart: starts a new run with
+ *   the mode's settings; stacked: leaves the flat view for Rule 30's stacked 3D view
  */
 export function initFlatHud(options) {
   hooks = { ...hooks, ...options };
@@ -46,9 +57,19 @@ export function initFlatHud(options) {
     showSeed();
     placeOpenPopover();
   };
+  // Rule 30: 3D on or off brings that one's own board and seed into the fields
+  byId('flat-rule30-3d').onchange = () => {
+    fillRule30(byId('flat-rule30-3d').checked);
+    placeOpenPopover();
+  };
+  for (const id of ['flat-view-flat', 'flat-view-stacked']) byId(id).onchange = showView;
   popover.querySelector('[data-cancel]').onclick = () => closePopover();
   popover.onsubmit = (e) => {
     e.preventDefault();
+    if (isRule30()) {
+      applyRule30(error);
+      return;
+    }
     let setup;
     try {
       setup = readSetup({
@@ -77,8 +98,54 @@ export function initFlatHud(options) {
   scrub?.addEventListener('input', () => flatSeek(Number(scrub.value)));
 }
 
-// The popover's fields from state.flat
+// Rule 30's Apply: a new run on the flat view, or the stacked 3D view
+function applyRule30(error) {
+  const is3D = byId('flat-rule30-3d').checked;
+  let setup;
+  try {
+    setup = readRule30Setup({
+      is3D,
+      width: byId('flat-width').value,
+      height: byId('flat-height').value,
+      edge: byId('flat-edge-walls').checked ? 'walls' : 'wrap',
+      seed: byId('flat-seed').value,
+      density: byId('flat-density').value,
+    }, Math.floor(Math.random() * 2 ** 31), state.rule30);
+  } catch (err) {
+    showError(error, err.message);
+    placeOpenPopover();
+    return;
+  }
+  if (is3D && byId('flat-view-stacked').checked) {
+    state.rule30 = setup; // so the flat view, from the stacked one, opens with 3D on
+    closePopover();
+    hooks.stacked();
+    return;
+  }
+  const { width, height } = rule30Board(setup);
+  if (!flatCanDraw(width, height)) {
+    showError(error, `This browser can't draw a ${width.toLocaleString('en')} × ${height.toLocaleString('en')} board: try a smaller one.`);
+    placeOpenPopover();
+    return;
+  }
+  state.rule30 = setup;
+  closePopover();
+  hooks.restart();
+}
+
+// The popover's fields from the mode's settings
 function fill() {
+  const rule30 = isRule30();
+  byId('flat-rule30-row').hidden = !rule30;
+  byId('flat-rule-row').hidden = rule30;
+  if (rule30) {
+    byId('flat-rule30-3d').checked = state.rule30.is3D;
+    byId('flat-view-flat').checked = true;
+    fillRule30(state.rule30.is3D);
+    return;
+  }
+  setText('flat-height-label', 'Height');
+  for (const id of FIELDS) byId(id).disabled = false;
   const setup = state.flat;
   byId('flat-width').value = String(setup.width);
   byId('flat-height').value = String(setup.height);
@@ -96,7 +163,48 @@ function fill() {
   showSeed();
 }
 
+// Rule 30's fields for 1D, or for the 2D variant with 3D on, from what each had last
+function fillRule30(is3D) {
+  const board = rule30Board({ ...state.rule30, is3D });
+  byId('flat-width').value = String(board.width);
+  byId('flat-height').value = String(board.height);
+  setText('flat-height-label', is3D ? 'Height' : 'Rows shown');
+  byId('flat-edge-wrap').checked = board.edge === 'wrap';
+  byId('flat-edge-walls').checked = board.edge === 'walls';
+  const options = RULE30_SEEDS.map(({ key, name }) => Object.assign(document.createElement('option'), { value: key, textContent: name }));
+  if (!is3D && board.seed.key === CELLS) {
+    options.unshift(Object.assign(document.createElement('option'), { value: CELLS, textContent: 'Your cells' }));
+  }
+  byId('flat-seed').replaceChildren(...options);
+  byId('flat-seed').value = board.seed.key;
+  byId('flat-density').value = String(board.seed.key === 'random' ? board.seed.density : 0.5);
+  showView();
+  showSeed();
+}
+
+// The 2D variant's view: flat, or stacked in 3D, which has its own settings
+function showView() {
+  const is3D = byId('flat-rule30-3d').checked;
+  const stacked = is3D && byId('flat-view-stacked').checked;
+  byId('flat-view-row').hidden = !is3D;
+  for (const id of FIELDS) byId(id).disabled = stacked;
+  setText('flat-rule30-about', !is3D
+    ? 'Rule 30 (1D): each generation is a row down the board, which scrolls once it is full. The board keeps the rows shown; the run goes on without end.'
+    : stacked
+      ? 'The stacked view is a run of its own, one cell in the middle, computed before it plays: set its generations in its Grid box. The fields below are the flat view\'s.'
+      : 'The 2D variant: each cell\'s rows of three each give a Rule 30 result, and the rows above and below flip the middle one\'s. The board shows the current layer.');
+  placeOpenPopover();
+}
+
 function showSeed() {
+  if (isRule30()) {
+    const key = byId('flat-seed').value;
+    byId('flat-density-row').hidden = key !== 'random';
+    setText('flat-seed-about', key === CELLS
+      ? 'The cells you clicked in the top row, kept in the middle on a board of another width.'
+      : RULE30_SEEDS.find((s) => s.key === key)?.about ?? '');
+    return;
+  }
   const key = byId('flat-seed').value;
   const kind = SEEDS.find((s) => s.key === key);
   byId('flat-density-row').hidden = kind?.key !== 'random';

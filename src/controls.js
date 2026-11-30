@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { initComputeControl, updateComputeControl, onFlatComputeChange } from "./gpu/computeControl.js";
 import { isExplore, stopExplore, togglePlay, stepOnce, restart, exploreViewChanged, toggleSave, confirmSave, closeSave } from "./explore/explore.js";
 import { initHud, startFromSetup, openSeedEditor } from "./explore/hud.js";
-import { initSettingsHud, openModePopover, MODES } from "./hudSettings.js";
+import { initSettingsHud, openModePopover, openStackedRule30, MODES } from "./hudSettings.js";
 import { contestArena, entrySetup } from "./explore/setup.js";
 import { SeedError } from "./explore/seed.js";
 import { isContests, startContests, stopContests, isWatching, closeWatch, watchTogglePlay, watchStep, watchViewChanged } from "./contests/contests.js";
@@ -14,7 +14,7 @@ import { PRIVACY_POLICY } from "./contests/submit.js";
 import { initGuide, isGuideOpen, closeGuide } from "./guide/guide.js";
 import { initAtlas, openAtlas } from "./atlas/atlas.js";
 import { holdWidth, countWidth } from "./readouts.js";
-import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat, openFlatPaint, flatTogglePlay, flatStep, flatDirectionChanged, flatRestart } from "./flat/flat.js";
+import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat, openFlatPaint, flatTogglePlay, flatStep, flatDirectionChanged, flatRestart, setFlatHooks } from "./flat/flat.js";
 
 
 // Helper functions for updating displays (must be outside initControls to be accessible from resetControlsUI)
@@ -37,6 +37,7 @@ function updateStateDisplay() {
 const MODE_TITLES = {
   ...Object.fromEntries(MODES.map(({ id, name, kind }) => [id, [name, kind]])),
   contests: ['Contests', SEASON],
+  rule30Stack: ['Rule 30', 'Stacked in 3D'], // Rule 30's stacked 3D view, from its Board popover (#215)
 };
 
 function updateSimulationModeTitle() {
@@ -380,6 +381,8 @@ export function initControls() {
   if (flatFit) flatFit.onclick = fitFlat;
   const flatPaint = document.getElementById("flat-paint-open");
   if (flatPaint) flatPaint.onclick = openFlatPaint;
+  // Rule 30's Board popover can leave the flat view for the stacked 3D view, a precomputed run (#215)
+  setFlatHooks({ stacked: () => openStackedRule30() });
 
   updateStepButtonVisibility();
 

@@ -35,6 +35,16 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   the CPU. Stepping and playing backward work as on the CPU, and the Run box says where the
   board computes. If the GPU fails or is lost, the run carries on on the CPU.
 
+### Changed
+- Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
+  the board, which scrolls once it is full, without end: it keeps only the rows shown, where the
+  3D view held a whole cube for every generation (about 0.95 GB at 100 generations). Click a cell
+  in the top row, while it is generation 0, to switch it in the seed. With 3D on, the lab's 2D
+  variant shows flat, the current layer, and the stacked 3D view stays an option, from the Board
+  box. Both step and play backward, scrub and restart as Game of Life 2D does, and compute on the
+  CPU in a background thread: Rule 30 (1D) at over a million generations a second flat out.
+  Rule 30 no longer has memory advice or a generations setting, except in the stacked view.
+
 ## [1.10.1] — 2026-11-27
 
 ### Fixed
