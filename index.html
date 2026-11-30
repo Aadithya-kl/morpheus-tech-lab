@@ -2861,6 +2861,10 @@
   body.mode-wireworld #restartButton {
     display: flex;
   }
+  /* The HUD's boxes let clicks through to the view; the Run box's Go to bar takes its own */
+  #wire-scrub {
+    pointer-events: auto;
+  }
   .wire-circuit-note,
   .wire-help,
   .wire-note {
