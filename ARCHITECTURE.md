@@ -137,6 +137,18 @@ them each frame. `reference.js` steps every cell of the box, and a separate 2D W
 tests. Circuits are drawn in code with a `Sketch` (`sketch.js`); the built-in ones are in
 `examples.js`.
 
+**The circuit editor** (`src/wireworld/`, #236): Edit…, in the Circuit box, pauses the run and
+opens the editor over the 3D view on the generation shown. `WireDesign` (`editorModel.js`) holds
+the box, one byte a cell, and works as the seed editor's model does, for any box and four states:
+a selection (a cell, a line, a plane, a box or all) is painted with the brush. An undo step keeps
+only the cells a change touched, before and after; a resize or an opened file keeps the whole box
+once. The view (`editorView.js`) draws conductors as cubes and the working plane, the one through
+the cursor across the axis, as a lattice of dots; the rest of the box is shown, faded or hidden,
+which shows one plane at a time. A click picks a cube, or the working plane's cell under the
+pointer. Circuits are saved and opened as text (`format.js`), a run length per row and layer, read
+as untrusted data. Use makes the circuit Your circuit, in `state.wireworld`, and runs it from
+generation 0.
+
 **Unbounded world** (`src/unbounded/`, shown by the Game of Life 3D (unbounded) mode): Game of Life 3D without edges.
 Space is divided into chunks of 16³ cells (8³ or 32³ also work), held in a `Map` from chunk
 coordinate to slot. A chunk is allocated when live cells reach it and released once it is empty.

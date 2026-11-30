@@ -8,6 +8,7 @@ import { isGuideOpen } from './guide/guide.js';
 import { isAtlasOpen } from './atlas/atlas.js';
 import { isFlat, flatFrame, setFlatSpeed } from './flat/flat.js';
 import { isWireworld, wireworldFrame, setWireSpeed } from './wireworld/wireworld.js';
+import { isWireEditorOpen, wireEditorFrame } from './wireworld/editor.js';
 
 let lastFrameTime = 0;
 let lastUpdateTime = 0;
@@ -159,6 +160,11 @@ export function animate(currentTime) {
     // Explore's view waits behind it
     if (isEditorOpen()) {
       editorFrame();
+      return;
+    }
+    // So does Wireworld 3D's circuit editor (#236); the run waits, paused, behind it
+    if (isWireEditorOpen()) {
+      wireEditorFrame();
       return;
     }
 

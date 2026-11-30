@@ -9,7 +9,7 @@ import { state } from '../state.js';
 import { openPopover, closePopover, isPopoverOpen, placeOpenPopover } from '../explore/popover.js';
 import { EXAMPLES, exampleById } from './examples.js';
 // wireworld.js imports this module too; each only calls the other's functions after both have loaded
-import { wireSeek } from './wireworld.js';
+import { wireSeek, openWireEdit, CUSTOM_NOTE } from './wireworld.js';
 
 let wired = false;
 let hooks = { restart: () => {} };
@@ -27,14 +27,18 @@ export function initWireHud(options) {
   wired = true;
 
   const select = byId('wire-example');
-  for (const example of EXAMPLES) {
-    const option = document.createElement('option');
-    option.value = example.id;
-    option.textContent = example.name;
-    select.append(option);
-  }
+  // The built-in circuits, and Your circuit once the editor has made one
+  const fillList = () => {
+    const custom = state.wireworld?.circuit;
+    select.replaceChildren(...[...(custom ? [{ id: 'custom', name: custom.name || 'Your circuit' }] : []), ...EXAMPLES].map(({ id, name }) => {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = name;
+      return option;
+    }));
+  };
   const about = () => {
-    byId('wire-example-about').textContent = exampleById(select.value).note;
+    byId('wire-example-about').textContent = select.value === 'custom' ? CUSTOM_NOTE : exampleById(select.value).note;
     placeOpenPopover();
   };
   select.onchange = about;
@@ -43,20 +47,23 @@ export function initWireHud(options) {
       closePopover();
       return;
     }
-    select.value = exampleById(state.wireworld?.example).id;
+    fillList();
+    select.value = state.wireworld?.example === 'custom' ? 'custom' : exampleById(state.wireworld?.example).id;
     about();
     openPopover(button, popover);
   };
   popover.querySelector('[data-cancel]').onclick = () => closePopover();
   popover.onsubmit = (e) => {
     e.preventDefault();
-    state.wireworld = Object.freeze({ ...state.wireworld, example: exampleById(select.value).id });
+    const example = select.value === 'custom' ? 'custom' : exampleById(select.value).id;
+    state.wireworld = Object.freeze({ ...state.wireworld, example });
     closePopover();
     hooks.restart();
   };
 
   const scrub = byId('wire-scrub');
   scrub.oninput = () => wireSeek(Number(scrub.value));
+  byId('wire-edit').onclick = () => openWireEdit();
 }
 
 function byId(id) {

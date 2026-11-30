@@ -42,6 +42,11 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   wires cross, drawn with bright electrons, orange tails and copper wire; the 2D view shows one
   layer at a time. It runs in a background thread, plays and steps backwards, and its Run box's
   scrub bar goes to any generation it has reached.
+- Wireworld 3D's circuit editor (#236, the second piece of #220): Edit…, in the Circuit box,
+  pauses the run and opens the circuit in 3D. Paint wire, electron heads and tails, or empty
+  cells, a cell, line, plane, box or the whole box at a time; work one plane at a time, stepping
+  up and down, with the rest of the box shown, faded or hidden; resize the box, undo and redo,
+  and open and save circuit files (`.w3d`, plain text). Use runs it as Your circuit.
 
 ### Changed
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down

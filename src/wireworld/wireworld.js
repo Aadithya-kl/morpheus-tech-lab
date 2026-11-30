@@ -8,15 +8,17 @@
 // The run lives in a Web Worker (run.worker.js): the flat modes' loop and FlatRun, over an engine
 // that steps the circuit (engine.js), so it plays and steps either way and jumps to any generation
 // it has reached. Its frames carry the conductors' states, a byte each; the page recolours the
-// view (view.js) with the latest. The circuit comes from the Circuit box's popover (hud.js), and
-// the run starts paused at generation 0.
+// view (view.js) with the latest. The circuit comes from the Circuit box's popover (hud.js), or
+// from the editor (editor.js, #236), and the run starts paused at generation 0.
 
 import { state } from '../state.js';
 import { initSpace } from '../space.js';
 import { holdWidth, countWidth } from '../readouts.js';
 import { exampleById } from './examples.js';
+import { Circuit } from './circuit.js';
 import { WireView } from './view.js';
 import { initWireHud } from './hud.js';
+import { openWireEditor, closeWireEditor } from './editor.js';
 
 /** The speed slider's top position runs flat out, as in the flat modes; below it, 10 generations a second a step. */
 const SLIDER_MAX = 10;
@@ -35,10 +37,27 @@ export function isWireworld() {
   return state.simulationMode === 'wireworld';
 }
 
-/** The mode's settings: which circuit it runs. Replaced, never edited. */
+/**
+ * The mode's settings: which circuit it runs, a built-in one by its id, or 'custom', the one in
+ * `circuit` ({name, width, height, depth, grid}), from the editor. Replaced, never edited.
+ */
 export function defaultWireSetup() {
-  return Object.freeze({ example: 'crossing' });
+  return Object.freeze({ example: 'crossing', circuit: null });
 }
+
+/** What the mode's settings run: the circuit's name, its note, its box and its cells. */
+export function circuitOf(setup) {
+  if (setup?.example === 'custom' && setup.circuit) {
+    const { name, width, height, depth, grid } = setup.circuit;
+    return { name: name || 'Your circuit', note: CUSTOM_NOTE, width, height, depth, grid };
+  }
+  const example = exampleById(setup?.example);
+  const sketch = example.build();
+  return { name: example.name, note: example.note, width: sketch.width, height: sketch.height, depth: sketch.depth, grid: sketch.grid };
+}
+
+/** What the Circuit box says of a circuit from the editor. */
+export const CUSTOM_NOTE = 'Your circuit, built or opened in the editor. Edit… changes it; Save, in the editor, keeps it as a file.';
 
 /** Starts the mode in a fresh scene, with the circuit its settings name, paused at generation 0. */
 export function startWireworld() {
@@ -56,14 +75,16 @@ export function startWireworld() {
   document.getElementById('loading-overlay')?.classList.add('hidden');
   initWireHud({ restart: () => startWireworld() });
 
-  const example = exampleById(state.wireworld.example);
-  const { circuit, states } = example.build().build();
+  const chosen = circuitOf(state.wireworld);
+  const circuit = Circuit.fromGrid(chosen.width, chosen.height, chosen.depth, chosen.grid);
+  const states = circuit.statesFrom(chosen.grid);
   session.circuit = circuit;
   session.states = states;
+  session.name = chosen.name;
   session.view = new WireView(state.scene, circuit);
   session.view.show(states);
   session.view.frameCamera(state.camera, state.controls);
-  showCircuit(example, circuit);
+  showCircuit(chosen, circuit);
   wireworldViewChanged();
   startRun();
 }
@@ -85,8 +106,29 @@ function startRun() {
   }, [cells.buffer, copy.buffer]);
 }
 
+/**
+ * The Circuit box's Edit…: pauses the run and opens the editor on the generation shown. Use runs
+ * the edited circuit, as Your circuit, from generation 0.
+ */
+export function openWireEdit() {
+  const { circuit, view } = session;
+  if (!circuit || !view) return;
+  send({ type: 'pause' });
+  const generation = session.status?.generation ?? 0;
+  openWireEditor({
+    circuit: { width: circuit.width, height: circuit.height, depth: circuit.depth, grid: circuit.toGrid(view.states ?? session.states), name: session.name },
+    note: generation ? `The circuit as it is at generation ${generation.toLocaleString('en')}, electrons where they are now.` : null,
+    returnFocus: document.getElementById('wire-edit'),
+    onUse: (edited) => {
+      state.wireworld = Object.freeze({ ...state.wireworld, example: 'custom', circuit: Object.freeze(edited) });
+      startWireworld();
+    },
+  });
+}
+
 /** Ends the mode: the Worker and the view go. */
 export function stopWireworld() {
+  closeWireEditor();
   session.worker?.terminate();
   session.worker = null;
   session.frame = null;
@@ -230,11 +272,11 @@ function showStatus({ generation, reached, live, playing, rate }) {
   document.getElementById('stepButton')?.classList.toggle('disabled', playing);
 }
 
-function showCircuit(example, circuit) {
-  setText('wire-circuit-name', example.name);
+function showCircuit(chosen, circuit) {
+  setText('wire-circuit-name', chosen.name);
   setText('wire-box', `${circuit.width} × ${circuit.height} × ${circuit.depth}`);
   setText('wire-conductors', circuit.size.toLocaleString('en'));
-  setText('wire-circuit-note', example.note);
+  setText('wire-circuit-note', chosen.note);
   ['wire-generation', 'wire-electrons', 'wire-rate'].forEach((id) => setText(id, '0'));
 }
 
