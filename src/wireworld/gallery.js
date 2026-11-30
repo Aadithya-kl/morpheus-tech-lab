@@ -9,6 +9,7 @@
 // lag each input needs (AND-NOT's B comes 2 generations before A), and its outputs.
 
 import { Builder, clock, pulseTime, PERIOD } from './builder.js';
+import { rule30Machine } from './rule30machine.js';
 
 // Patterns that bring every case round: A and B over 4 slots, three inputs over 8
 const A4 = [1, 1, 0, 0];
@@ -272,6 +273,15 @@ export const GALLERY = [
     name: 'Memory cell',
     note: 'One bit, kept as a pulse going round a loop every 48 generations, read by the tap on the right. Set merges a pulse in through an OR; Reset stops it at an AND-NOT. Here it is set, holds for two laps, the second from memory alone, and is reset for one.',
     demo: memoryDemo,
+  },
+  {
+    id: 'rule30',
+    name: 'Rule 30 machine',
+    note: 'Fifteen of Rule 30\'s cells, each an OR and an XOR computing left XOR (centre OR right), its state a stream of pulses round a loop: one lap is a generation. The middle cell starts at 1, from a magazine of pulses on the left. Each cell\'s stream also runs through a meander on the right: seen from above, the lit stretches draw Rule 30\'s triangle, the newest generation on the left.',
+    demo: () => {
+      const m = rule30Machine({ cells: 15, display: 10 });
+      return { sketch: m.sketch, probes: { outputs: Object.fromEntries(m.outputs.map((c, i) => [`cell${i}`, c])) }, lap: m.lap };
+    },
   },
 ].map((entry) => ({ ...entry, build: () => entry.demo().sketch }));
 

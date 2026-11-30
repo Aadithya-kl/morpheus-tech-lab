@@ -151,6 +151,18 @@ A clock is a ring that plays a pattern of slots from its tap; its electrons are 
 simulating the ring. The gallery (`gallery.js`) drives each part with clocks, and the tests check
 what reaches its output against its truth table.
 
+**The Rule 30 machine** (`src/wireworld/rule30machine.js`, #238): Rule 30's cells, 12 rows apart,
+each an OR (centre, right) and an XOR (left). A cell's state is a stream, a pulse in every slot or
+none, going round a loop: from the XOR's output back west five layers up, down, through an OR
+that lets a seed in, and on to the cell's own OR and its neighbours' inputs, the branch to one
+side lifted over the other's. Every branch runs forward, so a cell's three inputs arrive with one
+lag; every loop takes the same time, a whole number of slots, so one lap is one generation for
+every slot at once. A cell that starts at 1 has a magazine, a straight wire with a pulse a slot,
+which empties into its loop in the first lap. A wire forks two ways at a cell, never three: the
+cell after a three-way fork sees three heads, and stays quiet. Each cell's stream also runs east
+through a meander on the floor, whose lit stretches draw Rule 30's triangle. `scripts/wireworld.mjs`
+builds circuits on the command line and reruns the parts' search (`search.js`).
+
 **The circuit editor** (`src/wireworld/`, #236): Edit…, in the Circuit box, pauses the run and
 opens the editor over the 3D view on the generation shown. `WireDesign` (`editorModel.js`) holds
 the box, one byte a cell, and works as the seed editor's model does, for any box and four states:

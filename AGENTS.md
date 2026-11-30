@@ -32,6 +32,9 @@ scripts/verify.mjs       Checks result files from the unbounded engine in Node: 
                          several files (public/hall-of-fame/results/*.json); the worst verdict sets the exit status
 scripts/reference-hashes.mjs Computes a run's reference table: the hash of every generation, for checking Speed by lookup;
                          --contest speed-1 takes the run from contests.js
+scripts/wireworld.mjs    Wireworld 3D's circuit builder (#238): list and build the built-in circuits as circuit
+                         files, build the Rule 30 machine with other cells or seeds, and search for parts as
+                         the lab's were found
 scripts/bench.mjs        Benchmarks for the unbounded engine (#39): chunk sizes, seeds and rules, bytes against bit-packed
                          cells, the dense convolve3D(), serialization, the Speed candidates and the Discovery worst case;
                          life2d, Game of Life 2D's step by board size, edge and rule, and playing backward (#212)
@@ -89,6 +92,8 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          each part's truth table at the lab's period over random inputs, with no pulse
                          back up an input, wires keeping their lag, clocks playing their patterns, AND
                          and the half adder, and every gallery circuit against its note (gallery.test.js);
+                         the Rule 30 machine against the lab's Rule 30, lap by lap, and the search finding
+                         the lab's diode again (rule30machine.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -131,6 +136,10 @@ src/
                          clock(), a ring that plays a pattern at a phase; pulseTime() (no DOM; tested)
   wireworld/gallery.js   The gallery: clock, diode, OR, XOR, AND-NOT, AND, half and full adder, memory cell,
                          each driven by clocks, with probes for the tests; placeAnd(), placeHalfAdder()
+  wireworld/rule30machine.js rule30Machine() (#238): Rule 30's cells as ORs and XORs, each state a stream
+                         round a loop, a lap a generation, seeded from magazines, shown on meanders (tested)
+  wireworld/search.js    searchParts(): every filling of a small window between wires, kept when it holds
+                         its truth table at the lab's period; how the parts were found (tested)
   wireworld/format.js    readCircuit() and writeCircuit(): the circuit file, the lab's own text format, a run
                          length per row and layer, read as untrusted data, every count and size checked (tested)
   wireworld/editorModel.js WireDesign (#236): the editor's box of any size, one byte a cell, the cursor, the

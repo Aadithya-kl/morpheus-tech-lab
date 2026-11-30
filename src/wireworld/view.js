@@ -11,7 +11,7 @@ import { frameBox } from '../explore/framing.js';
 
 /** Each state's colour, as [r, g, b] from 0 to 1: dim copper wire, bright heads, warm tails. */
 export const COLOURS = Object.freeze({
-  [WIRE]: [0.5, 0.3, 0.14],
+  [WIRE]: [0.3, 0.17, 0.08],
   [HEAD]: [0.62, 0.95, 1],
   [TAIL]: [1, 0.42, 0.12],
 });

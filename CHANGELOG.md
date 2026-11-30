@@ -52,6 +52,11 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   AND-NOT, AND, Half adder, Full adder and Memory cell. The gates were found for the lab by
   searching small shapes, and hold their truth tables with a pulse every 6 generations; the
   adders cross wires by lifting one over the other.
+- Wireworld 3D's Rule 30 machine (#238, the fourth piece of #220): fifteen of Rule 30's cells,
+  each an OR and an XOR, whose states go round loops of wire, one lap a generation, checked
+  against the lab's own Rule 30; their streams run through meanders on the floor that draw Rule
+  30's triangle. `node scripts/wireworld.mjs` builds circuits as files, builds the machine with
+  other cells or seeds, and reruns the search the parts were found by.
 
 ### Changed
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
