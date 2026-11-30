@@ -14,8 +14,13 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   alive; the GPU toggle picks which. Drag pans, the wheel or a pinch zooms about the pointer, and
   Fit (or F, or a double-click) shows the whole board clear of the HUD and the control bar. Cells
   stay sharp as you zoom in, grid lines appear from about 6 pixels a cell, and zoomed out past a
-  cell a pixel, each pixel shows the share of live cells under it. For now the mode shows a fixed
-  test board; its run comes next (#212).
+  cell a pixel, each pixel shows the share of live cells under it.
+- Game of Life 2D runs (#212): a board that wraps around or has walls, up to 8,192 cells a side,
+  under any B/S rule (B3/S23 by default), from a random soup, the R-pentomino, the acorn,
+  Gosper's glider gun or a glider, set from the Board box. It computes on the CPU in a background
+  thread, 32 cells at a time: on one core, about 5,000 generations a second on a 1,024² board
+  and 300 on a 4,096² one. It keeps enough of the run to step and play it backwards, and the Run
+  box's scrub bar goes to any generation it has reached; Restart goes back to generation 0.
 
 ## [1.10.1] — 2026-11-27
 

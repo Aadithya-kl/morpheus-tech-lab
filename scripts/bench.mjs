@@ -3,6 +3,7 @@
 //
 // Benchmarks for the unbounded engine (#39). Its results pin the values the contests depend on:
 // the chunk size, Speed's seed, rules and generation ceiling, and the Discovery arena and budget.
+// The life2d section measures Game of Life 2D's bit-packed engine (src/flat/, #212).
 //
 //   node scripts/bench.mjs [--quick] [--only <section>,…] [--markdown]
 //
@@ -13,6 +14,7 @@
 //   serialize  the canonical bytes, the SHA-256 hash and the result file
 //   speed      the Speed candidates: 6-second timed runs, as in the contest
 //   discovery  the Discovery worst case: the busiest replay an arena allows
+//   life2d     Game of Life 2D: generations per second by board size, edge and rule, and a step back
 //
 // --quick is a smoke run of a minute or so; the full run takes several minutes. --markdown prints
 // the tables ready to paste into a pull request. Every seed comes from a fixed pseudo-random
@@ -33,6 +35,10 @@ import {
 import { kernelPair } from './bench/bitpacked.mjs';
 import { SHORTLIST, candidate, labelOf } from './bench/candidates.mjs';
 import { worstCaseRun, fullArenaWorld } from './bench/worst-case.mjs';
+import { Board } from '../src/flat/board.js';
+import { LifeStepper } from '../src/flat/life.js';
+import { FlatRun } from '../src/flat/history.js';
+import { CONWAY, parseRule } from '../src/flat/rules.js';
 
 /** The machine, without anything that names it: no host name, no user. */
 function machine() {
@@ -46,7 +52,7 @@ function machine() {
   };
 }
 
-const SECTIONS = ['chunks', 'bits', 'dense', 'serialize', 'speed', 'discovery'];
+const SECTIONS = ['chunks', 'bits', 'dense', 'serialize', 'speed', 'discovery', 'life2d'];
 const CHUNK_SIZES = [8, 16, 32];
 const USAGE = `Usage: node scripts/bench.mjs [--quick] [--only ${SECTIONS.join(',')}] [--markdown]`;
 
@@ -332,11 +338,64 @@ function discoverySection({ quick }) {
   }];
 }
 
+// ---- Game of Life 2D (#212) ----
+
+function soupBoard(side, density, seed) {
+  const random = repeatableRandom(seed);
+  const board = new Board(side, side);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) if (random() < density) board.set(x, y, 1);
+  return board;
+}
+
+function life2dSection({ quick }) {
+  const timing = quick ? { minMs: 100, minRuns: 3 } : { minMs: 1000, minRuns: 5 };
+  const sides = quick ? [256, 1024] : [256, 1024, 2048, 4096];
+  const rules = [{ name: 'B3/S23', rules: CONWAY }, { name: 'B36/S23', rules: parseRule('B36/S23') }];
+  const rows = [];
+  for (const side of sides) {
+    for (const edge of ['wrap', 'walls']) {
+      for (const { name, rules: rule } of rules) {
+        if (edge === 'walls' && name !== 'B3/S23') continue;
+        // A soup after 50 generations: past the first rush, as a visitor's run is
+        const stepper = new LifeStepper({ width: side, height: side, rules: rule, edge });
+        let a = soupBoard(side, 0.3, side);
+        let b = new Board(side, side);
+        for (let i = 0; i < 50; i++) {
+          stepper.step(a, b);
+          [a, b] = [b, a];
+        }
+        const ms = timeIt(() => {
+          stepper.step(a, b);
+          [a, b] = [b, a];
+        }, timing);
+        const cells = side * side;
+        rows.push([`${side}²`, edge, name, ms.toFixed(2), Math.round(1000 / ms).toLocaleString('en'), ((ms * 1e6) / cells).toFixed(2)]);
+      }
+    }
+  }
+  // Playing backward, with room for only 32 recent generations, so that most steps back come
+  // from a rebuild: forward from the keyframe before, keeping the generations on the way
+  const side = quick ? 512 : 1024;
+  const frame = new Board(side, side).words.byteLength;
+  const run = new FlatRun({ seed: soupBoard(side, 0.3, 2), rules: CONWAY, edge: 'wrap', recentBytes: 32 * frame });
+  run.goTo(quick ? 400 : 2000);
+  const backs = quick ? 300 : 1500;
+  const t = now();
+  for (let i = 0; i < backs; i++) run.back();
+  const perBack = (now() - t) / backs;
+  return [{
+    title: "Game of Life 2D: one generation of a bit-packed board, on the CPU",
+    note: `A 30% soup after 50 generations, one thread. Gen/s is the step alone; the page also draws, at most 60 times a second. Playing backward on a ${side}² board, with room for only 32 recent generations, costs ${perBack.toFixed(2)} ms a generation over ${backs} steps back: a keyframe every ${run.every}, and each rebuild keeps the generations on its way.`,
+    columns: ['Board', 'Edge', 'Rule', 'ms/gen', 'Gen/s', 'ns/cell'],
+    rows,
+  }];
+}
+
 // ---- Main ----
 
 const RUNNERS = {
   chunks: chunksSection, bits: bitsSection, dense: denseSection, serialize: serializeSection,
-  speed: speedSection, discovery: discoverySection,
+  speed: speedSection, discovery: discoverySection, life2d: life2dSection,
 };
 
 async function main() {
