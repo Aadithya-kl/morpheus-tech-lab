@@ -7,7 +7,9 @@
 // engine queues GPU work: its frames carry no words, since the view draws the GPU's buffer, and
 // the loop waits for the GPU to finish what was queued before it queues more.
 //
-// In:  {type: 'start', width, height, words, rules, edge}
+// In:  {type: 'start', width, height, words, rules, edge, automaton}
+//        automaton: 'life' (the default), 'rule30_2D' (a FlatRun with Rule 30's 2D variant), or
+//        'rule30' (Rule 30 (1D), a LineRun, whose words are a window of rows, #215)
 //      {type: 'play', direction: 1 | -1}   {type: 'pause'}
 //      {type: 'step', direction: 1 | -1}   {type: 'seek', generation}
 //      {type: 'rate', rate: number | null}  generations per second, or null for flat out
@@ -18,6 +20,12 @@
 
 import { Board } from './board.js';
 import { FlatRun } from './history.js';
+import { LineRun } from './line.js';
+
+/** The run for a start's options: Rule 30 (1D)'s rows, or a board's generations. */
+export function makeFlatRun(options) {
+  return options.automaton === 'rule30' ? new LineRun(options) : new FlatRun(options);
+}
 
 /** How long one turn of the loop works before it lets messages in, in milliseconds. */
 const SLICE_MS = 12;
@@ -30,10 +38,10 @@ export class FlatLoop {
    * @param {(message: object, transfer?: Transferable[]) => void} host.post
    * @param {() => number} host.now - milliseconds
    * @param {(fn: () => void, ms: number) => unknown} host.schedule
-   * @param {(options: {seed: Board, rules: object, edge: string}) => FlatRun} [host.makeRun] - makes
-   *   the run for a start; a FlatRun on the CPU without it
+   * @param {(options: {seed: Board, rules: object, edge: string, automaton: string}) => FlatRun | LineRun} [host.makeRun] -
+   *   makes the run for a start; makeFlatRun(), on the CPU, without it
    */
-  constructor({ post, now, schedule, makeRun = (options) => new FlatRun(options) }) {
+  constructor({ post, now, schedule, makeRun = makeFlatRun }) {
     this.post = post;
     this.now = now;
     this.schedule = schedule;
@@ -46,7 +54,9 @@ export class FlatLoop {
     this.lastFrame = -Infinity;
     this.owed = 0; // generations due at the rate but not yet made
     this.lastTick = 0;
-    this.measured = []; // times of the last second's generations, for the rate shown
+    // The last second's turns, [time, generations made], for the rate shown: one entry a turn,
+    // not one a generation, since Rule 30 (1D) makes hundreds of thousands a second (#215)
+    this.measured = [];
   }
 
   receive(message) {
@@ -64,7 +74,7 @@ export class FlatLoop {
         const seed = new Board(message.width, message.height);
         seed.words.set(message.words);
         this.run?.destroy();
-        this.run = this.makeRun({ seed, rules: message.rules, edge: message.edge });
+        this.run = this.makeRun({ seed, rules: message.rules, edge: message.edge, automaton: message.automaton ?? 'life' });
         this.playing = false;
         this.direction = 1;
         this.measured = [];
@@ -148,8 +158,8 @@ export class FlatLoop {
         break;
       }
       made++;
-      this.measured.push(this.now());
     }
+    if (made) this.measured.push([this.now(), made]);
     if (this.rate !== null) this.owed -= made;
     const now = this.now();
     if (!this.playing || now - this.lastFrame >= FRAME_MS) this.frame();
@@ -166,7 +176,7 @@ export class FlatLoop {
     this.run.flush?.(); // what the frame shows is sent to the GPU before the view draws it
     const now = this.now();
     this.lastFrame = now;
-    while (this.measured.length && now - this.measured[0] > 1000) this.measured.shift();
+    while (this.measured.length && now - this.measured[0][0] > 1000) this.measured.shift();
     const words = this.run.frameWords();
     this.post({
       type: 'frame',
@@ -175,7 +185,7 @@ export class FlatLoop {
       live: this.run.live(),
       playing: this.playing,
       direction: this.direction,
-      rate: this.playing ? this.measured.length : 0,
+      rate: this.playing ? this.measured.reduce((n, [, made]) => n + made, 0) : 0,
       words,
     }, words ? [words.buffer] : []);
   }

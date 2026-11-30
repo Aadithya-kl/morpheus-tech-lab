@@ -304,7 +304,7 @@
           <div class="info-line"><span class="label">Generations</span><span id="sim-generations-value" class="value">0</span></div>
           <div class="info-line"><span class="label">Size</span><span id="sim-size-value" class="value">0</span></div>
           <div class="info-line grid-line grid-line--gameOfLife"><span class="label">Edge</span><span id="grid-edge-value" class="value">wraps around</span></div>
-          <div class="info-line grid-line grid-line--rule30"><span class="label">3D</span><span id="grid-3d-value" class="value">off</span></div>
+          <div class="info-line grid-line grid-line--rule30Stack"><span class="label">View</span><span class="value">stacked in 3D</span></div>
           <div class="info-line grid-line grid-line--sandpile"><span class="label">Initial sand</span><span id="grid-sand-value" class="value">0</span></div>
           <!-- The precomputed modes' grid (src/hudSettings.js, #130); the advice hints are adviceControl.js's -->
           <form id="grid-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the grid" novalidate>
@@ -328,7 +328,7 @@
               <p id="grid-size-about" class="explore-popover-text explore-popover-quiet"></p>
             </div>
             <div id="grid-rule30-row">
-              <label class="explore-check" for="rule30-3d"><input type="checkbox" id="rule30-3d" /> 3D mode</label>
+              <label class="explore-check" for="rule30-flat"><input type="checkbox" id="rule30-flat" /> Show it flat instead: the current layer, run without end</label>
               <p id="grid-rule30-about" class="explore-popover-text explore-popover-quiet"></p>
             </div>
             <div id="grid-sand-row">
@@ -380,21 +380,31 @@
         <!-- The flat modes only (src/flat/, #210): the board's settings, whose gear starts a new run (flat/hud.js) -->
         <div id="glass-info-flat" class="glass-display glass-display--compact">
           <div class="box-title"><span class="box-title-text">Board</span><span class="box-title-tools"><button type="button" id="flat-change-board" class="hud-gear" aria-label="Change the board: its size, edge, rule and seed" title="Change the board: its size, edge, rule and seed" aria-haspopup="dialog" aria-expanded="false" aria-controls="flat-board-popover"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14,12.94a7.43,7.43,0,0,0,.05-.94,7.43,7.43,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.64l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.64,2H10.36a.5.5,0,0,0-.5.42L9.48,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.64L4.91,11.06a7.43,7.43,0,0,0-.05.94,7.43,7.43,0,0,0,.05.94L2.8,14.59a.5.5,0,0,0-.12.64l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.28a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.64ZM12,15.5A3.5,3.5,0,1,1,15.5,12,3.5,3.5,0,0,1,12,15.5Z"/></svg></button><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Board box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
-          <div class="info-line"><span class="label">Size</span><span id="flat-board-size" class="value">–</span></div>
+          <div class="info-line"><span class="label" id="flat-board-size-label">Size</span><span id="flat-board-size" class="value">–</span></div>
           <div class="info-line"><span class="label">Edge</span><span id="flat-board-edge" class="value">–</span></div>
           <div class="info-line"><span class="label">Rule</span><span id="flat-board-rule" class="value">–</span></div>
           <div class="info-line"><span class="label">Seed</span><span id="flat-board-seed" class="value">–</span></div>
-          <div class="explore-save-actions">
+          <div id="flat-paint-actions" class="explore-save-actions">
             <button type="button" id="flat-paint-open" class="glass-button explore-small-button" aria-haspopup="dialog" aria-controls="flat-paint" title="Pause, and paint the board: draw, erase, stamp patterns, import or export RLE">Paint…</button>
           </div>
+          <p id="flat-seed-help" class="explore-popover-text explore-popover-quiet flat-seed-help" hidden>Click a cell in the top row, while it is generation 0, to switch it in the seed.</p>
           <form id="flat-board-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the board" novalidate>
+            <!-- Rule 30 only (#215): 1D or the 2D variant, and the 2D variant's view -->
+            <div id="flat-rule30-row">
+              <label class="explore-check" for="flat-rule30-3d"><input type="checkbox" id="flat-rule30-3d" /> 3D: the lab's 2D variant, a layer a generation</label>
+              <div id="flat-view-row" role="radiogroup" aria-label="How the layers are shown">
+                <label class="explore-check" for="flat-view-flat"><input type="radio" name="flat-view" id="flat-view-flat" /> Flat: the current layer, run without end</label>
+                <label class="explore-check" for="flat-view-stacked"><input type="radio" name="flat-view" id="flat-view-stacked" /> Stacked in 3D: every layer, computed before it plays</label>
+              </div>
+              <p id="flat-rule30-about" class="explore-popover-text explore-popover-quiet"></p>
+            </div>
             <div class="explore-field">
               <label class="explore-field-label" for="flat-width">Width</label>
               <span class="explore-field-hint" id="flat-width-hint">3 - 8,192</span>
             </div>
             <input type="number" id="flat-width" class="glass-input" min="3" max="8192" step="1" />
             <div class="explore-field">
-              <label class="explore-field-label" for="flat-height">Height</label>
+              <label class="explore-field-label" for="flat-height" id="flat-height-label">Height</label>
               <span class="explore-field-hint" id="flat-height-hint">3 - 8,192</span>
             </div>
             <input type="number" id="flat-height" class="glass-input" min="3" max="8192" step="1" />
@@ -402,12 +412,14 @@
               <label class="explore-check" for="flat-edge-wrap"><input type="radio" name="flat-edge" id="flat-edge-wrap" /> It wraps around</label>
               <label class="explore-check" for="flat-edge-walls"><input type="radio" name="flat-edge" id="flat-edge-walls" /> Walls: nothing lives beyond them</label>
             </div>
-            <div class="explore-field">
-              <label class="explore-field-label" for="flat-rule">Rule</label>
-              <span class="explore-field-hint">B3/S23 is Conway's</span>
+            <div id="flat-rule-row">
+              <div class="explore-field">
+                <label class="explore-field-label" for="flat-rule">Rule</label>
+                <span class="explore-field-hint">B3/S23 is Conway's</span>
+              </div>
+              <input type="text" id="flat-rule" class="glass-input" autocomplete="off" spellcheck="false" placeholder="B3/S23" />
+              <p class="explore-popover-text explore-popover-quiet">B, the neighbour counts that bring a dead cell to life; S, the counts that keep a live one alive. Each cell has 8 neighbours.</p>
             </div>
-            <input type="text" id="flat-rule" class="glass-input" autocomplete="off" spellcheck="false" placeholder="B3/S23" />
-            <p class="explore-popover-text explore-popover-quiet">B, the neighbour counts that bring a dead cell to life; S, the counts that keep a live one alive. Each cell has 8 neighbours.</p>
             <label class="explore-field" for="flat-seed"><span class="explore-field-label">Seed</span></label>
             <select id="flat-seed" class="glass-select"></select>
             <div id="flat-density-row">
@@ -429,7 +441,7 @@
         <div id="glass-info-flat-run" class="glass-display glass-display--compact">
           <div class="box-title"><span class="box-title-text">Run</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Run box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
           <div class="info-line"><span class="label">Generation</span><span id="flat-generation" class="value">0</span></div>
-          <div class="info-line"><span class="label">Live cells</span><span id="flat-live" class="value">0</span></div>
+          <div class="info-line"><span class="label" id="flat-live-label">Live cells</span><span id="flat-live" class="value">0</span></div>
           <div class="info-line"><span class="label">Gen/s</span><span id="flat-rate" class="value">0</span></div>
           <label class="flat-scrub-row" for="flat-scrub"><span class="label">Go to</span><input type="range" id="flat-scrub" class="glass-slider" min="0" max="0" step="1" value="0" /><span class="flat-scrub-reached"><span id="flat-scrub-reached">0</span> reached</span></label>
           <div class="info-line"><span class="label">Zoom</span><span id="flat-board-zoom" class="value">–</span></div>
@@ -2914,7 +2926,7 @@
     display: none;
   }
   body[data-mode="gameOfLife"] .hud-gear--precomputed,
-  body[data-mode="rule30"] .hud-gear--precomputed,
+  body[data-mode="rule30Stack"] .hud-gear--precomputed,
   body[data-mode="sineWave"] .hud-gear--precomputed,
   body[data-mode="sandpile"] .hud-gear--precomputed,
   body[data-mode="gameOfLife"] .hud-gear--life {
@@ -2924,12 +2936,12 @@
     display: none;
   }
   body[data-mode="gameOfLife"] #glass-info-sim .grid-line--gameOfLife,
-  body[data-mode="rule30"] #glass-info-sim .grid-line--rule30,
+  body[data-mode="rule30Stack"] #glass-info-sim .grid-line--rule30Stack,
   body[data-mode="sandpile"] #glass-info-sim .grid-line--sandpile {
     display: flex;
   }
   body[data-mode="explore"] #glass-info-sim,
-  body[data-mode="rule30"] #glass-info-simulation,
+  body[data-mode="rule30Stack"] #glass-info-simulation,
   body[data-mode="sineWave"] #glass-info-simulation,
   body[data-mode="sandpile"] #glass-info-simulation {
     display: none;
@@ -4969,6 +4981,17 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
+  }
+  /* Rule 30 (#215) has no Paint: Rule 30 (1D)'s seed row takes clicks, a pointer over it */
+  body[data-mode="rule30"] #flat-paint-actions {
+    display: none;
+  }
+  .flat-canvas.is-seed-row:not(.is-dragging) {
+    cursor: pointer;
+  }
+  #glass-info-flat .flat-seed-help {
+    max-width: 210px;
+    margin: 6px 0 0;
   }
   .flat-canvas.is-painting {
     cursor: crosshair;

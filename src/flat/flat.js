@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Game of Life 2D (#210): a mode on the flat view. Like Explore and Contests, it never reaches
+// The flat modes (#210): Game of Life 2D, and Rule 30 (#215). Like Explore and Contests, they never reach
 // initSimulation(): the Mode popover's Apply calls enterFlat() (controls.js), which calls
 // startFlat(), and leaving the mode calls stopFlat(). animate() calls flatFrame() and returns
 // before the 3D render, so the 3D view waits behind the stage, drawing nothing.
@@ -13,6 +13,11 @@
 // Any GPU failure, at the start or a device lost mid-run, carries the run on on the CPU. Its settings, state.flat, come from the Board box's popover (hud.js). Paint pauses the
 // run and opens the paint panel (painter.js) on the board shown; Use starts a new run from the
 // painted board, in the same view.
+//
+// Rule 30 (#215) runs the same way, on the CPU only, with its settings in state.rule30
+// (rule30Setup.js): Rule 30 (1D) as a window of its latest rows (line.js), whose top row, while it
+// is generation 0, takes clicks that switch the seed's cells; or, with 3D on, the lab's 2D variant,
+// a board like Game of Life 2D's. It has no Paint.
 
 import { state } from '../state.js';
 import { FlatView } from './view.js';
@@ -27,6 +32,9 @@ import { getGpuDevice } from '../gpu/device.js';
 import { FlatLoop } from './loop.js';
 import { FlatRun } from './history.js';
 import { GpuEngine } from './gpuEngine.js';
+import {
+  defaultRule30Setup, rule30Board, rule30Automaton, rule30SeedBoard, rule30SeedText, rule30RuleText, withSeedCell,
+} from './rule30Setup.js';
 
 export { FLAT_MODES, isFlatMode } from './modes.js';
 
@@ -43,22 +51,45 @@ const session = {
   status: null, // the latest frame's {generation, reached, live, playing, direction, rate}
 };
 
+/** What controls.js does for the flat modes: stacked, leave Rule 30's flat view for its stacked 3D view. */
+const hooks = { stacked: () => {} };
+
+/** Sets the hooks; controls.js calls it. */
+export function setFlatHooks(options) {
+  Object.assign(hooks, options);
+}
+
 export function isFlat() {
   return isFlatMode(state.simulationMode);
 }
 
-/** Shows the stage, starts the view, and starts a run with state.flat's settings, paused. */
+function isRule30() {
+  return state.simulationMode === 'rule30';
+}
+
+// The run the mode's settings make: what steps it, its board, and generation 0
+function runSettings() {
+  if (isRule30()) {
+    const { width, height, edge } = rule30Board(state.rule30);
+    return { automaton: rule30Automaton(state.rule30), width, height, edge, rules: null, seed: () => rule30SeedBoard(state.rule30) };
+  }
+  const { width, height, edge, rules } = state.flat;
+  return { automaton: 'life', width, height, edge, rules, seed: () => seedBoard(state.flat) };
+}
+
+/** Shows the stage, starts the view, and starts a run with the mode's settings, paused. */
 export async function startFlat() {
   stopFlat();
   state.autoRotateActive = false;
   state.flat ??= defaultSetup();
-  initFlatHud({ restart: () => startFlat() });
+  state.rule30 ??= defaultRule30Setup();
+  initFlatHud({ restart: () => startFlat(), stacked: () => hooks.stacked() });
   const stage = document.getElementById('flat-stage');
   if (!stage) return;
   stage.hidden = false;
   document.body.classList.add('mode-flat');
   document.getElementById('loading-overlay')?.classList.add('hidden');
-  showSetup(state.flat);
+  showSetup();
 
   const view = new FlatView(stage, {
     onChange: (v) => {
@@ -77,7 +108,7 @@ export async function startFlat() {
   session.device = kind === 'webgpu' ? await getGpuDevice() : null;
   if (session.view !== view) return;
 
-  const seed = seedBoard(state.flat);
+  const seed = runSettings().seed();
   try {
     view.setBoard(seed, { fit: true });
   } catch (err) {
@@ -85,6 +116,7 @@ export async function startFlat() {
     return;
   }
   note(null);
+  if (isRule30() && !state.rule30.is3D) view.setTool(seedRowTool());
   startRun(seed);
 }
 
@@ -98,7 +130,8 @@ function startRun(seed) {
   session.seed = seed;
   session.board = new Board(seed.width, seed.height);
   session.board.words.set(seed.words);
-  if (session.device && state.gpuCompute && session.view?.renderer?.kind === 'webgpu') {
+  // Game of Life 2D computes on the GPU; Rule 30 on the CPU, whatever draws it
+  if (!isRule30() && session.device && state.gpuCompute && session.view?.renderer?.kind === 'webgpu') {
     try {
       startGpuRun(seed, session.device);
       return;
@@ -116,9 +149,9 @@ function startCpuRun(seed, generation = 0) {
   worker.onerror = (event) => note(`The run stopped: ${event?.message ?? 'its Worker failed'}.`);
   setText('flat-computed', 'CPU');
   setFlatSpeed(document.getElementById('speed-control')?.value);
-  const { width, height, edge, rules } = state.flat;
+  const { automaton, width, height, edge, rules } = runSettings();
   const words = seed.words.slice();
-  worker.postMessage({ type: 'start', width, height, edge, rules, words }, [words.buffer]);
+  worker.postMessage({ type: 'start', automaton, width, height, edge, rules, words }, [words.buffer]);
   if (generation > 0) worker.postMessage({ type: 'seek', generation });
 }
 
@@ -192,6 +225,7 @@ function showRun() {
 
 /** Paint, in the Board box: pauses the run and opens the paint panel on the board shown. */
 export async function openFlatPaint() {
+  if (isRule30()) return; // Rule 30 has no Paint: Rule 30 (1D)'s seed takes clicks in its top row
   if (!session.view || !session.board || isPainting() || session.reading) return;
   send({ type: 'pause' });
   const { runner } = session;
@@ -217,7 +251,7 @@ export async function openFlatPaint() {
     onUse: (board, rules, name) => {
       // The painted board is the seed now: Restart and the Board popover come back to it
       state.flat = withSeed(state.flat, patternSeed(board, name), rules);
-      showSetup(state.flat);
+      showSetup();
       const seed = seedBoard(state.flat);
       session.view?.setBoard(seed);
       startRun(seed);
@@ -261,6 +295,49 @@ export function flatFrame() {
 export function fitFlat() {
   session.view?.fit();
   session.view?.canvas?.focus();
+}
+
+// ---- Rule 30 (1D)'s seed row ----
+
+// While the window's top row is generation 0, which it is for the first `height` generations, a
+// click on one of its cells switches that cell in the seed: the run starts again from the new
+// seed and goes to the generation it was at, playing if it was. Anywhere else, or later, a drag
+// pans as it always does.
+function seedRowTool() {
+  let pressed = null;
+  const onSeedRow = ([x, y]) => {
+    const { width, height } = state.rule30.line;
+    return y === 0 && x >= 0 && x < width && (session.status?.generation ?? 0) < height;
+  };
+  return {
+    painting: false, // a tool of the view's that isn't painting: no crosshair, and a double click still fits
+    down(cell) {
+      if (!onSeedRow(cell)) return false; // the drag pans
+      pressed = cell;
+      return true;
+    },
+    move() {},
+    up(cell) {
+      const was = pressed;
+      pressed = null;
+      if (was && cell[0] === was[0] && cell[1] === was[1] && onSeedRow(cell)) switchSeedCell(cell[0]);
+    },
+    cancel() {
+      pressed = null;
+    },
+    hover(cell) {
+      session.view?.canvas?.classList.toggle('is-seed-row', Boolean(cell) && onSeedRow(cell));
+    },
+  };
+}
+
+function switchSeedCell(x) {
+  const { generation = 0, playing = false } = session.status ?? {};
+  state.rule30 = withSeedCell(state.rule30, x);
+  showSetup();
+  startRun(rule30SeedBoard(state.rule30));
+  if (generation > 0) send({ type: 'seek', generation });
+  if (playing) send({ type: 'play', direction: state.isReversing ? -1 : 1 });
 }
 
 // ---- The control bar ----
@@ -348,11 +425,18 @@ function showStatus({ generation, reached, live, playing, rate }) {
   document.getElementById('stepButton')?.classList.toggle('disabled', playing);
 }
 
-function showSetup(setup) {
+function showSetup() {
+  const rule30 = isRule30();
+  const setup = rule30 ? rule30Board(state.rule30) : state.flat;
+  const line = rule30 && !state.rule30.is3D;
+  setText('flat-board-size-label', line ? 'Width, rows' : 'Size');
   setText('flat-board-size', `${setup.width.toLocaleString('en')} × ${setup.height.toLocaleString('en')}`);
   setText('flat-board-edge', setup.edge === 'wrap' ? 'wraps around' : 'walls');
-  setText('flat-board-rule', ruleText(setup.rules));
-  setText('flat-board-seed', seedText(setup.seed));
+  setText('flat-board-rule', rule30 ? rule30RuleText(state.rule30) : ruleText(setup.rules));
+  setText('flat-board-seed', rule30 ? rule30SeedText(setup.seed) : seedText(setup.seed));
+  setText('flat-live-label', line ? 'Live in the row' : 'Live cells');
+  const help = document.getElementById('flat-seed-help');
+  if (help) help.hidden = !line;
   ['flat-generation', 'flat-live', 'flat-rate'].forEach((id) => setText(id, '0'));
 }
 

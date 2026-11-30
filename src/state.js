@@ -99,7 +99,7 @@ export const state = {
   modeValues: {
     gameOfLife: { size: 50, generations: 100 },
     sineWave: { size: 50, generations: 100 },
-    rule30: { size: null, generations: 100 }, // size is auto-calculated
+    rule30Stack: { size: null, generations: 100 }, // Rule 30's stacked 3D view; size is auto-calculated
     sandpile: { size: 50, generations: 1000 },
     monteCarlo: { size: 50, generations: 100 }
   },

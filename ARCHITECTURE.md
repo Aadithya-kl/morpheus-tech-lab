@@ -67,11 +67,11 @@ It is computed in full before playback.
 | Mode | Space | Evolve step |
 |---|---|---|
 | Game of Life 3D (bounded) | `size³`, 26 neighbours | `convolve3D()`: birth 9–10, survival 5–15 by default; separate corner, edge and face rules when wrapping is off |
-| Rule 30 | 1D or 2D, depth 1 | `evolveRule30()`, `evolveRule30_2D()` |
+| Rule 30's stacked 3D view (`rule30Stack`) | the 2D variant, a layer a generation | `evolveRule30_2D()`; `evolveRule30()` (1D) is no longer reached: Rule 30 (1D) is drawn flat (#215) |
 | Sine wave | `size³` | `generateSineWaveGrid()`: an analytic field per generation, no state carried |
 | Abelian sandpile | `size²` at `z = 0` | `evolveSandpile()`: one grain is added at the centre each generation, and cells topple above 4 |
 
-Game of Life 3D (bounded) and both Rule 30 modes also run on the GPU (`src/gpu/engine.js` and the
+Game of Life 3D (bounded) and Rule 30's stacked view also run on the GPU (`src/gpu/engine.js` and the
 WGSL in `src/shaders/`), with one compute dispatch per generation; so does Game of Life 2D
 (`src/flat/gpuEngine.js`, `life2d.wgsl`, #213). The GPU gives exactly the
 CPU's grids; the CPU functions above are the reference.
@@ -93,6 +93,23 @@ the latest generations it passed through; a generation in neither is rebuilt for
 keyframe before it. The page sends play, pause, step, seek and rate, and draws the latest frame
 the Worker posts, at most about 60 a second. On the GPU (#213), `FlatRun`'s engine is
 `gpuEngine.js`, `shaders/life2d.wgsl` steps the board, and the loop runs on the page (below).
+
+**Rule 30 on the flat view** (`src/flat/`, #215): Rule 30 is a flat mode, with its settings in
+`state.rule30` (`rule30Setup.js`): 1D, or with 3D on the lab's 2D variant, each with its own board
+and seed. `rule30.js` steps whole words: `rule30Row()` makes a row as left XOR (centre OR right),
+and `Rule30Stepper2D` steps the 2D variant (each row's Rule 30 result, XOR the rows' above and
+below), checked against `ReferenceRule30` (`reference.js`). The 2D variant runs as Game of Life
+2D does, a `FlatRun` over a `CpuEngine` with that stepper. Rule 30 (1D) runs as a `LineRun`
+(`line.js`): the board the view draws is a window of the latest `height` rows, which fills from
+the top and then scrolls up a row a generation, without end. It keeps only row keyframes, every K
+rows under a byte budget; a step back brings the row before the window's top back in, made
+forward from a keyframe, and a jump builds the window again from its top row. The loop picks the
+run by the start message's `automaton` (`makeFlatRun()`). While the window's top row is
+generation 0, the view's seed-row tool (`painting: false`) takes clicks there: each switches a
+seed cell, and the run starts again and goes to the generation it was at. Rule 30 computes on the
+CPU only; the GPU toggle picks the view's backend. Its stacked 3D view is the precomputed mode
+`rule30Stack`, the 2D variant as `generateSimulation()` ran it before, opened from the Board
+popover; its Grid popover goes back to the flat view.
 
 **Painting** (`src/flat/`, #214): Paint, in the Board box, pauses the run and opens the paint
 panel (`painter.js`) on the board shown. `PaintModel` (`paint.js`) holds a copy of the board and
@@ -415,7 +432,7 @@ worley, rule30). Its parameters are in `state.shapeParams`.
 
 **Write path (rebuild).** A control changes `state`, then `initSimulation()`:
 1. `state.reset()`
-2. `generateSimulation()` computes the full history. For Game of Life 3D (bounded) and Rule 30, with
+2. `generateSimulation()` computes the full history. For Game of Life 3D (bounded) and Rule 30's stacked view, with
    GPU compute on and a device ready, `evolveOnGpu()` steps the grid on the GPU and reads the
    generations back in batches; the CPU computes any generations the GPU didn't (all of them
    when it's off or unavailable). If a newer rebuild started meanwhile, this one's result is

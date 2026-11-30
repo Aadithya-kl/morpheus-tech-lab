@@ -86,7 +86,9 @@ export function updateComputeControl() {
   status.textContent = checking
     ? 'Checking for a GPU.'
     : isFlatMode(state.simulationMode) // the toggle picks where the board computes and draws, at once (#213)
-      ? (onGpu ? 'The board computes on the GPU and draws with WebGPU.' : 'The board computes on the CPU and draws with WebGL2.')
+      ? (state.simulationMode === 'rule30' // Rule 30 computes on the CPU only; the toggle picks what draws it (#215)
+        ? `The board computes on the CPU and draws with ${onGpu ? 'WebGPU' : 'WebGL2'}.`
+        : onGpu ? 'The board computes on the GPU and draws with WebGPU.' : 'The board computes on the CPU and draws with WebGL2.')
       : `The next run computes on the ${onGpu ? 'GPU' : 'CPU'}.`;
   popover.textContent = reason ?? '';
   if (!reason) hidePopover();
@@ -96,7 +98,7 @@ export function updateComputeControl() {
 function unavailableReason() {
   if (state.simulationMode === 'contests') {
     return 'The contests run on the CPU, in a background thread (a Web Worker), so every entrant runs the same engine: Season 0 is CPU-only. '
-      + 'GPU compute covers Game of Life 3D (bounded), Rule 30 and Game of Life 2D.';
+      + 'GPU compute covers Game of Life 3D (bounded), Rule 30\'s stacked 3D view and Game of Life 2D.';
   }
   if (state.simulationMode === 'explore') {
     return 'Game of Life 3D (unbounded) runs on the CPU, in a background thread (a Web Worker), so the page stays responsive however hard it works. '
@@ -107,7 +109,7 @@ function unavailableReason() {
   if (hardware) return hardware;
   if (!gpuModeOf(state)) {
     const mode = CPU_ONLY_MODES[state.simulationMode] ?? 'This mode';
-    return `${mode} runs on the CPU only. GPU compute covers Game of Life 3D (bounded), Rule 30 and Game of Life 2D.`;
+    return `${mode} runs on the CPU only. GPU compute covers Game of Life 3D (bounded), Rule 30's stacked 3D view and Game of Life 2D.`;
   }
   return null;
 }

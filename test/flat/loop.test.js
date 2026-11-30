@@ -77,6 +77,21 @@ test('flat out, it works in slices and posts at most about 60 frames a second', 
   assert.ok(frames.length <= 40, `${frames.length} frames in half a second`);
 });
 
+test('flat out at hundreds of thousands of generations a second, the rate shown keeps one entry a turn (#215)', () => {
+  // Rule 30 (1D) makes a row in well under a microsecond: a timestamp per generation, dropped one
+  // shift() at a time, once stalled the Worker
+  const { loop, advance, last } = harness({ tick: 0.0005 });
+  const seed = new Board(64, 8);
+  seed.set(32, 0, 1);
+  loop.receive({ type: 'start', automaton: 'rule30', width: 64, height: 8, edge: 'wrap', rules: null, words: seed.words });
+  loop.receive({ type: 'rate', rate: null });
+  loop.receive({ type: 'play', direction: 1 });
+  advance(1500);
+  assert.ok(last().generation > 100_000, `generation ${last().generation}`);
+  assert.ok(loop.measured.length < 200, `${loop.measured.length} entries`);
+  assert.ok(last().rate > 50_000 && last().rate <= last().generation, `rate ${last().rate}`);
+});
+
 test('playing backward stops at generation 0', () => {
   const { loop, advance, last } = harness();
   start(loop);
