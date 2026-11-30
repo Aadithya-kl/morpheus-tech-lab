@@ -33,7 +33,8 @@ scripts/verify.mjs       Checks result files from the unbounded engine in Node: 
 scripts/reference-hashes.mjs Computes a run's reference table: the hash of every generation, for checking Speed by lookup;
                          --contest speed-1 takes the run from contests.js
 scripts/bench.mjs        Benchmarks for the unbounded engine (#39): chunk sizes, seeds and rules, bytes against bit-packed
-                         cells, the dense convolve3D(), serialization, the Speed candidates and the Discovery worst case
+                         cells, the dense convolve3D(), serialization, the Speed candidates and the Discovery worst case;
+                         life2d, Game of Life 2D's step by board size, edge and rule, and playing backward (#212)
 scripts/bench/           The bench's parts: lib.mjs (timing, seeds, rules, tables; no Node APIs), bitpacked.mjs (a
                          bit-packed one-chunk step, bench only), candidates.mjs (Speed candidates, each rebuilt from a
                          number; --run writes one's run), worst-case.mjs (writes the Discovery worst-case result file)
@@ -69,8 +70,11 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          and that every animation draws (steps.test.js); atlas/ checks the Atlas's counts by brute
                          force, against Packard and Wolfram's table and an independent computation (counts.test.js),
                          and its paper's markup, citations, links and printed numbers (paper.test.js);
-                         flat/ checks the flat board's bit layout and test board (board.test.js), and the
-                         flat view's camera: fit, zoom about the pointer, pan and limits (camera.test.js)
+                         flat/ checks the flat board's bit layout (board.test.js), the flat view's camera:
+                         fit, zoom about the pointer, pan and limits (camera.test.js), Game of Life 2D's engine
+                         against the reference and published facts, and its rules (life.test.js), going
+                         backward under any budget (history.test.js), the run loop on a fake clock
+                         (loop.test.js), and its settings and seeds (setup.test.js)
 src/
   main.js                Boot: Game of Life 3D (unbounded) (startExplore()) by default, or initSimulation(); then animate()
   browser.js             detectBrowser(): the browser's name and version, from navigator.userAgentData or the
@@ -107,9 +111,17 @@ src/
                          the flat view's draw
   flat/                  The flat modes (#210): Game of Life 2D, on a board drawn flat
   flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
-  flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(), fitFlat(): the mode's life, its Board box
-  flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place(); testBoard(), the fixed
-                         board shown until the engine comes (#212) (no DOM; tested in Node)
+  flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(): the mode's life, its run's Worker and
+                         the HUD's readouts; the control bar's flatTogglePlay(), flatStep(), flatRestart(), etc.
+  flat/hud.js            The Board box's popover (size, edge, rule, seed), whose Apply starts a new run; the scrub bar
+  flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place() (no DOM; tested in Node)
+  flat/rules.js          validateRules() (0 to 8, refuses B0), parseRule() and ruleText() for B…/S… (tested in Node)
+  flat/life.js           LifeStepper: one generation of a board, 32 cells at a time, wrapping or walled (tested in Node)
+  flat/reference.js      ReferenceLife: one byte a cell, counted one by one; what the tests check life.js against
+  flat/history.js        FlatRun: a run that goes backward, from keyframes and the latest generations (tested in Node)
+  flat/loop.js           FlatLoop: the Worker's loop and its messages: play either way, step, seek, rate, frames
+  flat/run.worker.js     The Web Worker that serves one FlatLoop
+  flat/setup.js          The settings (state.flat): defaultSetup(), readSetup(), SEEDS, seedBoard() (tested in Node)
   flat/camera.js         FlatCamera: the middle of the view and pixels per cell; fit clear of the insets, zoom
                          about a point, pan, the limits; gridStrength() (no DOM; tested in Node)
   flat/view.js           FlatView: the canvas in #flat-stage, the backend (WebGPU or WebGL2), drag, wheel,
@@ -324,9 +336,12 @@ src/
   (`beforeRun`, `restartExplore()`, `enterContests()`) calls `stopFlat()`. `animate()` calls
   `flatFrame()` and returns before the 3D render. The view makes its canvas in `#flat-stage`, a
   fresh one per backend, and never touches `state.renderer`, the scene or the camera. The GPU
-  toggle there picks the backend, WebGPU or WebGL2, and restarts the view at once. Until #212 the
-  play, step and reverse handlers do nothing in it (`isFlat()`). Code that looks at the mode
-  flags must check `isFlat()` first, as for Explore: a flat mode clears all four.
+  toggle there picks the backend, WebGPU or WebGL2, and restarts the mode at once. Its run lives
+  in a Worker (`flat/run.worker.js`), never on the page: the play, step, reverse and restart
+  handlers, and the speed slider, check `isFlat()` and send it commands; it posts frames, and
+  `flatFrame()` draws the latest. Its settings live in `state.flat`, from `flat/setup.js`,
+  replaced, never edited. Code that looks at the mode flags must check `isFlat()` first, as for
+  Explore: a flat mode clears all four.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -350,7 +365,11 @@ src/
 ## Invariants
 
 - A flat board's cell (x, y) is bit `x & 31` of word `y * stride + (x >> 5)`, y down; a row's
-  unused high bits stay 0. Both flat-view backends read that layout as it is.
+  unused high bits stay 0. Both flat-view backends read that layout as it is, and the engine
+  keeps the unused bits 0.
+- **Game of Life 2D's engine gives exactly the reference's cells** (`flat/reference.js`), and a
+  generation reached going backward is the one going forward made, bit for bit. Its boards are
+  at least 3 a side, and B0 is refused there too.
 - `Grid3D` index is `x + y*size + z*size²`. `data` and `active` must agree. Write through
   `set()`, or rebuild `active` after writing `data` directly (as the sandpile does).
 - Rule 30 has depth 1 and the sandpile lives in the `z = 0` plane, with heights capped at 255.

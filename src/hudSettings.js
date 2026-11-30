@@ -37,7 +37,7 @@ export const MODES = [
   },
   {
     id: 'life2d', name: 'Game of Life 2D', kind: 'Bounded',
-    about: "Conway's Game of Life on a flat board, where each cell has 8 neighbours. You pan and zoom the board rather than turning it in 3D, and a frame costs the same however many cells are alive. It is being built in pieces: for now it shows a fixed test board, with no run yet.",
+    about: "Conway's Game of Life on a flat board that wraps around or has walls, where each cell has 8 neighbours, under any B/S rule. You pan and zoom the board rather than turning it in 3D, and a frame costs the same however many cells are alive. It computes on the CPU, in a background thread, 32 cells at a time, and keeps enough of the run to step and play it backwards or jump to any generation it has reached.",
   },
   {
     id: 'rule30', name: 'Rule 30', kind: 'Cellular',

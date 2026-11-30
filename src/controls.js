@@ -14,7 +14,7 @@ import { PRIVACY_POLICY } from "./contests/submit.js";
 import { initGuide, isGuideOpen, closeGuide } from "./guide/guide.js";
 import { initAtlas, openAtlas } from "./atlas/atlas.js";
 import { holdWidth, countWidth } from "./readouts.js";
-import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat } from "./flat/flat.js";
+import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat, flatTogglePlay, flatStep, flatDirectionChanged, flatRestart } from "./flat/flat.js";
 
 
 // Helper functions for updating displays (must be outside initControls to be accessible from resetControlsUI)
@@ -264,13 +264,14 @@ export function initControls() {
   if (rightStepCircle) rightStepCircle.classList.add("active");
   
   reverseBtn.addEventListener("click", () => {
-    if (isExplore() || isContests() || isFlat()) return; // a stream only runs forward; a contest only runs; a flat mode has no run yet (#212)
+    if (isExplore() || isContests()) return; // a stream only runs forward; a contest only runs
     // isReversing = getPlaybackDirection
     isReversing = !isReversing; // toggle on/off
 
     // setPlaybackDirection(isReversing);
     state.isReversing = isReversing;
     updateArrows();
+    if (isFlat()) flatDirectionChanged(); // a playing run turns round (#212)
     
   });
   
@@ -305,7 +306,10 @@ export function initControls() {
   const playPauseButton = document.getElementById("playPauseButton");
   const playPauseIcon = document.getElementById("playPauseIcon");
   playPauseButton.onclick = () => {
-    if (isFlat()) return; // no run yet (#212)
+    if (isFlat()) {
+      flatTogglePlay(); // the run answers, and flat.js updates the button
+      return;
+    }
     if (isContests()) {
       watchTogglePlay(); // a contest's run starts and stops from its panel; Watch plays here
       return;
@@ -324,7 +328,10 @@ export function initControls() {
   // const reverseButton = document.getElementById("reverseButton");
   const stepButton = document.getElementById("stepButton");
   stepButton.addEventListener("click", () => {
-    if (isFlat()) return; // no run yet (#212)
+    if (isFlat()) {
+      flatStep(); // in the control bar's direction: back when reversing
+      return;
+    }
     if (isContests()) {
       watchStep();
       return;
@@ -349,10 +356,11 @@ export function initControls() {
     }
   });
 
-  // Explore only: start again from the same seed and rules. initControls() runs again on every
-  // Apply, so these are set as properties, never added: a second listener would run twice
+  // Explore: start again from the same seed and rules; a flat mode goes back to generation 0.
+  // initControls() runs again on every Apply, so these are set as properties, never added: a
+  // second listener would run twice
   const restartButton = document.getElementById("restartButton");
-  if (restartButton) restartButton.onclick = restart;
+  if (restartButton) restartButton.onclick = () => (isFlat() ? flatRestart() : restart());
   // Explore only: the save popover, opened by Save this generation, Save simulation or Save seed.
   // Escape or a click elsewhere closes it (src/explore/popover.js)
   const saveGenerationButton = document.getElementById("explore-save-generation");

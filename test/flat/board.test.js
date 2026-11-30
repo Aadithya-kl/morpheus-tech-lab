@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// A flat board's bit-packed cells (#211): where each cell's bit lies, the seams between words, a
-// row's unused bits, and the test board the flat view shows.
+// A flat board's bit-packed cells (#211): where each cell's bit lies, the seams between words,
+// and a row's unused bits.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Board, wordsPerRow, place, testBoard, TEST_BOARD } from '../../src/flat/board.js';
+import { Board, wordsPerRow, place } from '../../src/flat/board.js';
 import { parseRle, PATTERNS } from '../../src/guide/automata.js';
 
 test('a row takes one word per 32 cells, rounded up', () => {
@@ -58,18 +58,4 @@ test('a pattern goes on whole, or not at all', () => {
   assert.equal(board.get(3, 3), 1); // .o. at the top
   assert.throws(() => place(board, glider, 8, 8), RangeError);
   assert.equal(board.count(), 5);
-});
-
-test('the test board is the same every time, with its corners and last column alive', () => {
-  const a = testBoard();
-  const b = testBoard();
-  assert.deepEqual(a.words, b.words);
-  assert.equal(a.width, TEST_BOARD.width);
-  assert.equal(a.width % 32 === 0, false, 'its last word is part used');
-  const { width, height } = a;
-  for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) assert.equal(a.get(x, y), 1);
-  // The last word of every row has no bit set beyond the board's edge
-  const spare = ~((1 << (width & 31)) - 1) >>> 0;
-  for (let y = 0; y < height; y++) assert.equal(a.words[y * a.stride + a.stride - 1] & spare, 0);
-  assert.ok(a.count() > 30000, 'the disc at half density is there');
 });

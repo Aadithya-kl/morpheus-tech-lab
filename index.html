@@ -377,11 +377,58 @@
           </div>
           </form>
         </div>
-        <!-- The flat modes only (src/flat/, #210): the board, how near the view is, and what draws it -->
+        <!-- The flat modes only (src/flat/, #210): the board's settings, whose gear starts a new run (flat/hud.js) -->
         <div id="glass-info-flat" class="glass-display glass-display--compact">
-          <div class="box-title"><span class="box-title-text">Board</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Board box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="box-title"><span class="box-title-text">Board</span><span class="box-title-tools"><button type="button" id="flat-change-board" class="hud-gear" aria-label="Change the board: its size, edge, rule and seed" title="Change the board: its size, edge, rule and seed" aria-haspopup="dialog" aria-expanded="false" aria-controls="flat-board-popover"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14,12.94a7.43,7.43,0,0,0,.05-.94,7.43,7.43,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.64l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.64,2H10.36a.5.5,0,0,0-.5.42L9.48,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.64L4.91,11.06a7.43,7.43,0,0,0-.05.94,7.43,7.43,0,0,0,.05.94L2.8,14.59a.5.5,0,0,0-.12.64l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.28a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.64ZM12,15.5A3.5,3.5,0,1,1,15.5,12,3.5,3.5,0,0,1,12,15.5Z"/></svg></button><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Board box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
           <div class="info-line"><span class="label">Size</span><span id="flat-board-size" class="value">–</span></div>
-          <div class="info-line"><span class="label">Live cells</span><span id="flat-board-live" class="value">–</span></div>
+          <div class="info-line"><span class="label">Edge</span><span id="flat-board-edge" class="value">–</span></div>
+          <div class="info-line"><span class="label">Rule</span><span id="flat-board-rule" class="value">–</span></div>
+          <div class="info-line"><span class="label">Seed</span><span id="flat-board-seed" class="value">–</span></div>
+          <form id="flat-board-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the board" novalidate>
+            <div class="explore-field">
+              <label class="explore-field-label" for="flat-width">Width</label>
+              <span class="explore-field-hint" id="flat-width-hint">3 - 8,192</span>
+            </div>
+            <input type="number" id="flat-width" class="glass-input" min="3" max="8192" step="1" />
+            <div class="explore-field">
+              <label class="explore-field-label" for="flat-height">Height</label>
+              <span class="explore-field-hint" id="flat-height-hint">3 - 8,192</span>
+            </div>
+            <input type="number" id="flat-height" class="glass-input" min="3" max="8192" step="1" />
+            <div role="radiogroup" aria-label="At the board's edge">
+              <label class="explore-check" for="flat-edge-wrap"><input type="radio" name="flat-edge" id="flat-edge-wrap" /> It wraps around</label>
+              <label class="explore-check" for="flat-edge-walls"><input type="radio" name="flat-edge" id="flat-edge-walls" /> Walls: nothing lives beyond them</label>
+            </div>
+            <div class="explore-field">
+              <label class="explore-field-label" for="flat-rule">Rule</label>
+              <span class="explore-field-hint">B3/S23 is Conway's</span>
+            </div>
+            <input type="text" id="flat-rule" class="glass-input" autocomplete="off" spellcheck="false" placeholder="B3/S23" />
+            <p class="explore-popover-text explore-popover-quiet">B, the neighbour counts that bring a dead cell to life; S, the counts that keep a live one alive. Each cell has 8 neighbours.</p>
+            <label class="explore-field" for="flat-seed"><span class="explore-field-label">Seed</span></label>
+            <select id="flat-seed" class="glass-select"></select>
+            <div id="flat-density-row">
+              <div class="explore-field">
+                <label class="explore-field-label" for="flat-density">Density</label>
+                <span class="explore-field-hint">0 - 1</span>
+              </div>
+              <input type="number" id="flat-density" class="glass-input" min="0.01" max="1" step="0.01" />
+            </div>
+            <p id="flat-seed-about" class="explore-popover-text explore-popover-quiet"></p>
+            <p class="explore-error" role="alert" hidden></p>
+            <div class="explore-save-actions">
+              <button type="submit" class="glass-button explore-small-button">Apply</button>
+              <button type="button" class="glass-button explore-small-button" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <!-- The flat modes only: the run, its scrub bar, and the view -->
+        <div id="glass-info-flat-run" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Run</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Run box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Generation</span><span id="flat-generation" class="value">0</span></div>
+          <div class="info-line"><span class="label">Live cells</span><span id="flat-live" class="value">0</span></div>
+          <div class="info-line"><span class="label">Gen/s</span><span id="flat-rate" class="value">0</span></div>
+          <label class="flat-scrub-row" for="flat-scrub"><span class="label">Go to</span><input type="range" id="flat-scrub" class="glass-slider" min="0" max="0" step="1" value="0" /><span class="flat-scrub-reached"><span id="flat-scrub-reached">0</span> reached</span></label>
           <div class="info-line"><span class="label">Zoom</span><span id="flat-board-zoom" class="value">–</span></div>
           <div class="info-line"><span class="label">Drawn with</span><span id="flat-board-drawn" class="value">–</span></div>
           <p class="explore-popover-text explore-popover-quiet flat-help">Drag to pan, scroll or pinch to zoom. With the board focused, arrow keys pan, + and − zoom, and F fits it.</p>
@@ -1159,6 +1206,7 @@
   #glass-info-sim.glass-display--compact,
   #glass-info-explore.glass-display--compact,
   #glass-info-flat.glass-display--compact,
+  #glass-info-flat-run.glass-display--compact,
   #glass-info-contest.glass-display--compact,
   #glass-info-limits.glass-display--compact,
   #glass-info-simulation.glass-display--compact,
@@ -1178,6 +1226,7 @@
   #glass-info-sim .info-line,
   #glass-info-explore .info-line,
   #glass-info-flat .info-line,
+  #glass-info-flat-run .info-line,
   #glass-info-contest .info-line,
   #glass-info-limits .info-line {
     display: flex;
@@ -1197,6 +1246,7 @@
   #glass-info-sim .label,
   #glass-info-explore .label,
   #glass-info-flat .label,
+  #glass-info-flat-run .label,
   #glass-info-contest .label,
   #glass-info-limits .label {
     color: var(--color-info-display-text);
@@ -1209,6 +1259,7 @@
   #glass-info-sim .value,
   #glass-info-explore .value,
   #glass-info-flat .value,
+  #glass-info-flat-run .value,
   #glass-info-contest .value,
   #glass-info-limits .value {
     font-size: 16px;
@@ -2614,27 +2665,48 @@
     color: var(--color-info-display-text);
     text-align: center;
   }
-  #glass-info-flat {
+  #glass-info-flat,
+  #glass-info-flat-run {
     display: none;
   }
-  body.mode-flat #glass-info-flat {
+  body.mode-flat #glass-info-flat,
+  body.mode-flat #glass-info-flat-run {
     display: block;
   }
-  #glass-info-flat .flat-help {
+  #glass-info-flat {
+    position: relative;
+  }
+  #glass-info-flat-run .flat-help {
     max-width: 210px;
     margin: 6px 0;
   }
-  /* A flat mode has no grid, seed or rules to set yet, no run to play, and no 3D view to turn */
+  /* The scrub bar: any generation the run has reached */
+  .flat-scrub-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2px 8px;
+    margin: 6px 0;
+  }
+  .flat-scrub-row .glass-slider {
+    width: 100%;
+    min-width: 0;
+  }
+  .flat-scrub-reached {
+    grid-column: 2;
+    justify-self: end;
+    font-size: 12px;
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+  /* A flat mode sets its board from its own boxes, and has no 3D view to turn; its run restarts */
   body.mode-flat #glass-info-sim,
   body.mode-flat #glass-info-simulation,
   body.mode-flat #additional-controls-wrapper {
     display: none;
   }
-  body.mode-flat #playPauseButton,
-  body.mode-flat #stepButton,
-  body.mode-flat #reverseButton {
-    opacity: 0.35;
-    pointer-events: none;
+  body.mode-flat #restartButton {
+    display: flex;
   }
   body.mode-explore #restartButton {
     display: flex;
@@ -2887,28 +2959,28 @@
      inset, a green title where the settings' titles are orange, and its figures in white, with
      digits that line up as they change */
   #glass-info-mode .hud-mode-children > #glass-info-explore,
-  #glass-info-mode .hud-mode-children > #glass-info-flat,
+  #glass-info-mode .hud-mode-children > #glass-info-flat-run,
   #glass-info-mode .hud-mode-children > #glass-info-contest {
     background: rgba(0, 0, 0, 0.3);
     box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35);
   }
   #glass-info-explore > .box-title,
   #glass-info-explore > .box-title .hud-collapse,
-  #glass-info-flat > .box-title,
-  #glass-info-flat > .box-title .hud-collapse,
+  #glass-info-flat-run > .box-title,
+  #glass-info-flat-run > .box-title .hud-collapse,
   #glass-info-contest > .box-title,
   #glass-info-contest > .box-title .hud-collapse {
     color: rgba(130, 215, 160, 0.9);
   }
   #glass-info-explore .info-line .value,
-  #glass-info-flat .info-line .value,
+  #glass-info-flat-run .info-line .value,
   #glass-info-contest .info-line .value {
     color: #e8edf3;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   #glass-info-explore .info-line .label,
-  #glass-info-flat .info-line .label,
+  #glass-info-flat-run .info-line .label,
   #glass-info-contest .info-line .label {
     opacity: 0.8;
   }

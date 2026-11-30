@@ -27,7 +27,8 @@ local storage: whether GPU compute is on.
  │                                     space.js: scene, camera, OrbitControls   │
  │   └ in the unbounded mode: explore.exploreFrame() ──► explore/view.js        │
  │   └ in a flat mode: flat.flatFrame() ──► flat/view.js, on its own canvas:    │
- │     WebGPU (shaders/flatView.wgsl) or WebGL2, the board's words as they are  │
+ │     WebGPU (shaders/flatView.wgsl) or WebGL2, the board's words as they are; │
+ │     the run: flat/run.worker (loop, history, life), its frames back          │
  │                                                                              │
  │ main.js opens Game of Life 3D (unbounded): hud.startFromSetup() ─►           │
  │   startExplore() ── unbounded/                                               │
@@ -75,8 +76,19 @@ CPU's grids; the CPU functions above are the reference.
 **Flat board** (`src/flat/board.js`, shown by Game of Life 2D, #210): a `width × height` board
 of cells, bit-packed 32 to a `Uint32` word, row after row, with y down as in an image. Cell
 (x, y) is bit `x & 31` of word `y * stride + (x >> 5)`; a row's unused high bits stay 0. The flat
-view draws these words as they are, so a board is uploaded, not converted, and the engine (#212)
-will step the same layout. For now Game of Life 2D shows `testBoard()`, a fixed board.
+view draws these words as they are, so a board is uploaded, not converted, and the engine steps
+the same layout.
+
+**Flat run** (`src/flat/`, #212): Game of Life 2D's run, in a Web Worker (`run.worker.js`,
+`loop.js`). `LifeStepper` (`life.js`) makes the next generation 32 cells at a time: each row's
+west and east neighbours are the row's words shifted, and a tree of bitwise adders sums the
+eight neighbour rows into four bit-planes of each cell's count, which the rule reads. The board
+wraps around or has walls. `ReferenceLife` (`reference.js`), one byte a cell, is what the tests
+check it against. `FlatRun` (`history.js`) goes backward: it keeps generation 0, a keyframe every
+K generations under a byte budget (thinning as K doubles, as `unbounded/keyframes.js` does), and
+the latest generations it passed through; a generation in neither is rebuilt forward from the
+keyframe before it. The page sends play, pause, step, seek and rate, and draws the latest frame
+the Worker posts, at most about 60 a second.
 
 **Unbounded world** (`src/unbounded/`, shown by the Game of Life 3D (unbounded) mode): Game of Life 3D without edges.
 Space is divided into chunks of 16³ cells (8³ or 32³ also work), held in a `Map` from chunk
@@ -424,6 +436,15 @@ canvas keeps the kind of context it first gave, and three.js holds the lab's Web
 the flat view makes its own canvas, one per backend, in `#flat-stage` over the 3D view, as the
 guide does. The WebGPU backend is there so that Game of Life 2D's GPU path (#213) can draw from
 the buffer its compute shader writes, with nothing coming back to the CPU to be shown.
+
+**Game of Life 2D steps whole words, and goes back by rebuilding (#212).** Life on a bounded
+board is a dense problem: a soup fills it, so there is nothing to skip, and the work is the same
+for every cell. Packing 32 cells to a word and summing their neighbours with bitwise adders does
+32 at once, in plain JavaScript, about 0.2 ns a cell for B3/S23 on one core. Life can't be run
+backward, and keeping every generation is the `size³ × generations` cost the precomputed modes
+pay; so the run keeps a keyframe every K generations and the latest ones, and rebuilds forward.
+A rebuild keeps the generations it passes, so playing backward costs about one forward step a
+generation. The engine is deterministic, so a rebuilt generation is the same, bit for bit.
 
 **The Atlas's numbers are computed, not typed (#186).** Every count the paper prints comes from
 `atlas/counts.js` as the paper loads, so its words and its numbers can't drift apart, and the

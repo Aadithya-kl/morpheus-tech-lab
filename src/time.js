@@ -6,7 +6,7 @@ import { isEditorOpen, editorFrame } from './explore/editor.js';
 import { isContests, contestsFrame, watchSpeed } from './contests/contests.js';
 import { isGuideOpen } from './guide/guide.js';
 import { isAtlasOpen } from './atlas/atlas.js';
-import { isFlat, flatFrame } from './flat/flat.js';
+import { isFlat, flatFrame, setFlatSpeed } from './flat/flat.js';
 
 let lastFrameTime = 0;
 let lastUpdateTime = 0;
@@ -85,6 +85,7 @@ if (speedControl) {
     simSpeed = parseFloat(e.target.value);
     // Explore asks its Worker for that many generations per second instead
     if (isExplore()) setSpeed(e.target.value);
+    else if (isFlat()) setFlatSpeed(e.target.value); // Game of Life 2D's Worker, as Explore's
     else if (isContests()) watchSpeed(e.target.value); // Watch's rate, as Explore's; else nothing runs
     else updateSpeedDisplay();
   });
