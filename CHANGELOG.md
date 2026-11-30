@@ -44,6 +44,19 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   box. Both step and play backward, scrub and restart as Game of Life 2D does, and compute on the
   CPU in a background thread: Rule 30 (1D) at over a million generations a second flat out.
   Rule 30 no longer has memory advice or a generations setting, except in the stacked view.
+- Abelian Sandpile's edge is open (#228, the first piece of #219): a grain toppled past it falls
+  off, as the Abelian sandpile is defined, so every pile settles and the classic pictures can be
+  made: 10,000 grains of initial sand show the famous fractal at generation 0. Before, grains
+  wrapped round to the far side, or stayed in the edge cell. Initial Sand goes up to 100,000, a
+  run drops at most 100,000 grains in all, and **Grains per generation** sets how many each
+  generation drops. The suggested size now follows the grains, wide enough that none fall off.
+  The Grid box shows the grains per generation and the edge.
+
+### Fixed
+- Abelian Sandpile no longer loses grains: a cell held at most 255, and grains past that were
+  dropped without a word. It no longer saves frames that repeat the one before (the playback
+  stuttered on them), or a whole cube for every frame of a pile one layer deep: the default run
+  of 1,000 generations now keeps about 3 MB of frames, where it kept about 280 MB (#228).
 
 ## [1.10.1] — 2026-11-27
 

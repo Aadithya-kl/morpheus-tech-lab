@@ -91,9 +91,11 @@ export const state = {
   // rules, the arena and the memory limit, which the HUD's boxes show and change. Set below,
   // from the cube's shape settings.
   explore: null,
+  // The sandpile (src/sandpile/, #219): grains settled at the centre before generation 0, and
+  // grains dropped there each generation. Its edge is always open: grains past it fall off.
   sandpileParams: {
-    initialSand: 0, // Optional initial sand at center (0 = start empty, 1 grain added per generation)
-    threshold: 4, // Threshold for toppling (fixed at 4, not user-adjustable)
+    initialSand: 0,
+    perGeneration: 1,
   },
   // Store per-mode values for size and generations
   modeValues: {
