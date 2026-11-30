@@ -3,7 +3,8 @@ import { state } from './state.js';
 import { getGpuDevice } from './gpu/device.js';
 import { evolveOnGpu, gpuModeOf, isPlainGrid } from './gpu/engine.js';
 import { convolve3D as denseStep } from './denseStep.js';
-import { runSandpile } from './sandpile/run.js';
+import { startPile, runFrom } from './sandpile/run.js';
+import { settleOnGpu, gpuPays } from './gpu/sandpile.js';
 
 // ---------------------------
 // Matrix evolution
@@ -19,9 +20,25 @@ export async function generateSimulation(size, generations, shapeFn, useRule30 =
       history.push(grid);
     }
   } else if (useSandpile) {
-    // The Abelian sandpile (src/sandpile/, #219): its frames, played as the other modes' grids
+    // The Abelian sandpile (src/sandpile/, #219): its frames, played as the other modes' grids.
+    // A big initial sand settles on the GPU where it can (#230), which gives the same pile; the
+    // generations' drops settle on the CPU, faster there (src/gpu/sandpile.js says why). If the
+    // GPU fails, the pile settles on the CPU instead, from its initial sand.
     const { dims = 2, initialSand = 0, perGeneration = 1 } = sandpileParams ?? {};
-    for (const frame of runSandpile({ size, dims, generations, initialSand, perGeneration })) {
+    const run = { size, dims, generations, initialSand, perGeneration };
+    let pile = startPile(run);
+    if (state.gpuCompute && gpuPays(initialSand, dims)) {
+      const device = await getGpuDevice();
+      if (device) {
+        try {
+          await settleOnGpu(device, pile);
+        } catch (err) {
+          console.warn('GPU settling of the sandpile stopped; settling it on the CPU.', err);
+          pile = startPile(run);
+        }
+      }
+    }
+    for (const frame of runFrom(pile, run)) {
       history.push(frame);
     }
   } else {

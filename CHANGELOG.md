@@ -57,6 +57,11 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   cell is coloured by how many grains it holds, 1 to 5, and white when it is about to topple;
   slicing shows the inside. A 3D run drops up to 1,000,000 grains, which settle in a few seconds.
   2D and 3D each keep their own settings.
+- Abelian Sandpile on the GPU (#230, the last piece of #219): with the GPU toggle on and WebGPU in
+  the browser, a large initial sand settles on the GPU, about ten times as fast, to exactly the
+  same pile: 1,000,000 grains in 3D in about a third of a second, and 100,000 flat. Each
+  generation's drop still settles on the CPU, which settles a small avalanche faster than one
+  pass over the whole grid. If the GPU fails, the pile settles on the CPU.
 
 ### Fixed
 - Abelian Sandpile no longer loses grains: a cell held at most 255, and grains past that were

@@ -73,7 +73,9 @@ It is computed in full before playback.
 
 Game of Life 3D (bounded) and Rule 30's stacked view also run on the GPU (`src/gpu/engine.js` and the
 WGSL in `src/shaders/`), with one compute dispatch per generation; so does Game of Life 2D
-(`src/flat/gpuEngine.js`, `life2d.wgsl`, #213). The GPU gives exactly the
+(`src/flat/gpuEngine.js`, `life2d.wgsl`, #213). The sandpile settles a large initial sand on the
+GPU (`src/gpu/sandpile.js`, `sandpile.wgsl`, #230), in parallel passes until no cell is left to
+topple, and its generations' drops on the CPU. The GPU gives exactly the
 CPU's grids; the CPU functions above are the reference.
 
 **Flat board** (`src/flat/board.js`, shown by Game of Life 2D, #210): a `width × height` board

@@ -13,6 +13,24 @@
 /** The most grains one cell's 32-bit count holds. */
 export const MAX_COUNT = 0xffffffff;
 
+/**
+ * About how many topplings settling `grains` dropped at once on one cell takes, on a grid wide
+ * enough to keep them: a flat pile about 0.018·N², a 3D pile about 3.8 million at 100,000 grains,
+ * growing as N^5/3 (measured for #219).
+ */
+export function settleCost(grains, dims) {
+  return dims === 3 ? 3.8e6 * (grains / 1e5) ** (5 / 3) : 0.018 * grains * grains;
+}
+
+/**
+ * Whether the GPU pays for settling `grains` dropped at once (src/gpu/sandpile.js, #230): 2
+ * million topplings or more, which take the CPU some 40 ms, where the GPU's set-up and readback
+ * take a few.
+ */
+export function gpuPays(grains, dims) {
+  return settleCost(grains, dims) >= 2e6;
+}
+
 export class Pile {
   /**
    * @param {number} size - cells a side
@@ -107,6 +125,25 @@ export class Pile {
     let sum = 0;
     for (let i = 0; i < this.cellCount; i++) sum += this.counts[i];
     return sum;
+  }
+
+  /**
+   * Takes `counts` as this pile's, already settled elsewhere (the GPU, #230) from what this pile
+   * held: the grains they lack fell off the edge. Nothing is left to topple.
+   * @param {Uint32Array} counts
+   * @param {number} topplings - how many the settling took, if known
+   */
+  settledTo(counts, topplings = 0) {
+    if (counts.length !== this.cellCount) throw new RangeError('The counts are not this pile\'s size.');
+    const before = this.grains();
+    this.counts.set(counts);
+    for (let i = 0; i < this.cellCount; i++) {
+      if (counts[i] >= this.threshold) throw new RangeError('The counts are not settled.');
+    }
+    this.queued.fill(0);
+    this.top = 0;
+    this.lost += before - this.grains();
+    this.topplings += topplings;
   }
 
   /** Replaces the counts with `counts` (a pile's worth, any numbers), ready to settle. */

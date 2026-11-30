@@ -119,11 +119,14 @@ src/
   gpu/device.js          WebGPU status ('ready', 'no-webgpu', 'no-adapter', 'device-failed') and the one GPUDevice
   gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D; only the 2D variant's stacked view is
                          reached since #215) on the GPU: evolveOnGpu() yields each generation
+  gpu/sandpile.js        settleOnGpu(): the sandpile's initial sand settled on the GPU, when gpuPays() (#230)
   gpu/computeControl.js  The GPU compute toggle: its GPU/CPU badge, the remembered choice, the "why not" popover
   gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's;
-                         compareFlatGpuWithCpu() and compareFlatAll() for Game of Life 2D, forward and backward
+                         compareFlatGpuWithCpu() and compareFlatAll() for Game of Life 2D, forward and backward;
+                         compareSandpileGpuWithCpu() and compareSandpileAll() for the sandpile's settling
   shaders/*.wgsl         The WGSL shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D), life2d.wgsl (Game of Life
-                         2D's step and live count), compute; flatView.wgsl, the flat view's draw
+                         2D's step and live count), sandpile.wgsl (a parallel toppling pass and a check),
+                         compute; flatView.wgsl, the flat view's draw
   flat/                  The flat modes (#210): Game of Life 2D and Rule 30 (#215), on a board drawn flat
   flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
   flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(): the mode's life, its run's Worker and
@@ -417,7 +420,10 @@ src/
 - **GPU first, CPU after.** For Game of Life 3D (bounded) and Rule 30's stacked view, `generateSimulation()` runs
   `evolveOnGpu()` when `state.gpuCompute` is on and a device is ready, then its CPU loop computes
   whatever generations remain: all of them if the GPU was off or unavailable, the rest if the
-  device was lost part way. Sine Wave and the sandpile run on the CPU only.
+  device was lost part way. The sandpile settles a large initial sand with `settleOnGpu()` when
+  `gpuPays()`, then its CPU loop drops each generation's grains (#230): a GPU pass sweeps the whole
+  grid, so it pays only for a big settling. If the GPU fails, the pile settles on the CPU from its
+  initial sand. Sine Wave runs on the CPU only.
 
 ## Invariants
 
@@ -461,7 +467,9 @@ src/
   them together, and run `compareFlatAll()` from `src/gpu/compare.js` before opening a pull
   request; it checks both edges, five rules and widths either side of a word, forward and
   backward. On the GPU, nothing comes back to the CPU but keyframes, the live count and, for
-  Paint, the board once.
+  Paint, the board once. The sandpile's shader (`sandpile.wgsl`) topples every cell at or over the
+  threshold at once, which settles to exactly `pile.js`'s pile, the model being abelian: change
+  either, and run `compareSandpileAll()` before opening a pull request.
 - Any GPU failure falls back to the CPU without an error: no WebGPU, no adapter, a device that
   fails to start, or a device lost mid-run. Every GPU file starts with
   `// SPDX-License-Identifier: Apache-2.0`, and uses only the browser's WebGPU API.

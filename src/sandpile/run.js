@@ -90,10 +90,23 @@ export class SandpileFrame {
  * @param {number} [run.perGeneration] - grains dropped at the centre each generation
  * @returns {SandpileFrame[]}
  */
-export function runSandpile({ size, dims = 2, generations, initialSand = 0, perGeneration = 1 }) {
+export function runSandpile(run) {
+  return runFrom(startPile(run), run);
+}
+
+/** A run's pile with its initial sand dropped at the centre, not yet settled. */
+export function startPile({ size, dims = 2, initialSand = 0 }) {
   const pile = new Pile(size, dims);
+  pile.drop(pile.centre(), initialSand);
+  return pile;
+}
+
+/**
+ * A run's frames from its pile as startPile() made it, settled or not: the GPU may have settled
+ * the initial sand already (src/gpu/sandpile.js, #230), which gives the same pile.
+ */
+export function runFrom(pile, { generations, perGeneration = 1 }) {
   const centre = pile.centre();
-  pile.drop(centre, initialSand);
   pile.settle();
   const frames = [new SandpileFrame(pile, 0)];
   for (let g = 1; g <= generations; g++) {

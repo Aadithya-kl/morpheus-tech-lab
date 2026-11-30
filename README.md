@@ -285,7 +285,10 @@ has rules, so it loads as a simulation file. You can also write or edit one by h
 ### Limits
 **GPU or CPU.** Game of Life 3D (bounded), Rule 30's stacked 3D view and Game of Life 2D compute on your GPU with WebGPU when your
 browser has it, and on your CPU when it doesn't; both give exactly the same generations, cell
-for cell. Sine Wave and Abelian Sandpile always run on the CPU, and so does Game of Life 3D (unbounded), in a
+for cell. Abelian Sandpile settles a large initial sand on your GPU, about ten times as fast as
+the CPU (1,000,000 grains in 3D in about a third of a second), to exactly the same pile; each
+generation's drop settles on the CPU, which is faster for a small avalanche. Sine Wave always runs
+on the CPU, and so does Game of Life 3D (unbounded), in a
 background thread. Rule 30 on the flat view runs on the CPU too, in a background thread, where a
 row of Rule 30 takes well under a microsecond; there the toggle picks what draws the board. A GPU steps a world of fixed size, and the unbounded world grows with its
 pattern, so that mode has no GPU path yet; the routes to one, and what they cost, are talked
