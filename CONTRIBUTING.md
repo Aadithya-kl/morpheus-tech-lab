@@ -205,6 +205,23 @@ badge says where the next run computes.
   ```
   It needs your GPU's Vulkan driver (on AMD, Mesa's RADV). `chrome://gpu` in that window should
   show **WebGPU: Hardware accelerated**. If it doesn't on Wayland, add `--ozone-platform=x11`.
+- **Headless, with no display** (an agent, CI, or over SSH), use ANGLE's OpenGL ES backend
+  instead of Vulkan, again in a throwaway profile:
+  ```sh
+  chromium --headless=new --ozone-platform=headless --use-angle=gl-egl \
+    --user-data-dir=/tmp/webgpu-test \
+    --enable-unsafe-webgpu --enable-features=Vulkan --ignore-gpu-blocklist \
+    http://localhost:5180
+  ```
+  Not `--use-angle=vulkan` or `--use-angle=swiftshader` here: both use ANGLE's Vulkan backend,
+  which opens an X display even with `--ozone-platform=headless`. With no X server, the GPU
+  process exits (`xcb_connect() failed` / `VK_KHR_xcb_surface`), WebGL is gone, and the lab
+  doesn't boot at all. WebGPU doesn't go through ANGLE, so it works alongside `gl-egl`: with a
+  GPU, WebGL and WebGPU run on it (`navigator.gpu.requestAdapter()` on `localhost` confirms it);
+  with no GPU, expect software paths (WebGL on Mesa's llvmpipe and a SwiftShader WebGPU
+  adapter). Two pitfalls when checking headless: a `data:` page isn't a secure context so
+  `navigator.gpu` is missing there (probe on `localhost`), and a one-shot `--screenshot` only
+  shows that the page booted, not that a run ran.
 - **Check the GPU matches the CPU.** If you change a shader, `src/gpu/engine.js` or a CPU evolve
   step, run the comparison in `src/gpu/compare.js` from the dev console, as its header shows, at
   50³ and 100³ with wrapping on and off. The GPU must give exactly the CPU's generations.

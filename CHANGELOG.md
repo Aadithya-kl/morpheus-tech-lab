@@ -83,6 +83,9 @@ result file or the engine's public API.
   each mode in a line, and Run Locally only the basics; the full detail of every mode,
   setting, limit and command-line script moved to `MANUAL.md`, with a state transition table
   that holds for any rule.
+- CONTRIBUTING's "Test the GPU path" gives the Chromium flags for checking the lab headless,
+  with no display, says why `--use-angle=vulkan` and `swiftshader` fail there, and names two
+  pitfalls (#208).
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
   the board, which scrolls once it is full, without end: it keeps only the rows shown, where the
   3D view held a whole cube for every generation (about 0.95 GB at 100 generations). Click a cell
