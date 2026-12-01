@@ -30,7 +30,7 @@ export const GB = 1024 ** 3;
 
 /** What a typical laptop (8 GB of RAM) runs comfortably. */
 export const LAPTOP_BYTES = 1.5 * GB;
-/** What a strong desktop runs: about what one Chrome tab gets for JavaScript (README §4). */
+/** What a strong desktop runs: about what one Chrome tab gets for JavaScript (MANUAL.md, Limits). */
 export const DESKTOP_BYTES = 4 * GB;
 /** Above this estimate, Apply asks before it starts the run. */
 export const CONFIRM_BYTES = 2 * GB;

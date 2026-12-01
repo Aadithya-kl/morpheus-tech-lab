@@ -602,7 +602,7 @@ proved too slow on the CPU. Game of Life 3D (bounded) and Rule 30 now also run a
 shaders, using only the browser's WebGPU API, and must give exactly the CPU's generations
 (`src/gpu/compare.js` checks this). The CPU path stays: it is the fallback when WebGPU, an
 adapter or a device is missing or fails, and the definition of what each mode does. With the
-GPU, memory and rendering, not the step, set the size limit (README §4).
+GPU, memory and rendering, not the step, set the size limit (MANUAL.md, Limits).
 
 **Caps become advice (#123).** The precomputed modes once capped size at 200 and generations at
 100, chosen for the weakest machines. The caps held back visitors with strong ones, and still
