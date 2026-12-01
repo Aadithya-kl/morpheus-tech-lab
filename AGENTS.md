@@ -83,7 +83,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          of the 3 × 3 grid and the 2 × 2 × 2 cube against their spanning trees (pile.test.js);
                          wireworld/ checks Wireworld 3D's engine against the reference, walls included, a 2D
                          circuit in one layer against 2D Wireworld, a crossing with no leak either way, a run
-                         going backward through FlatRun, and the Worker's loop (engine.test.js);
+                         going backward through FlatRun, and the Worker's loop (engine.test.js); circuit
+                         files read in and written out unchanged, and refused when they can't make a
+                         circuit, and the editor's model: painting, selections, resizing, undo (editor.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -117,7 +119,18 @@ src/
                          control bar's wireTogglePlay(), wireStep(), wireRestart(), etc.
   wireworld/view.js      WireView: the conductors as points in the 3D scene, placed once and recoloured by state
                          each frame, a slice drawing one plane, and the box's outline
-  wireworld/hud.js       The Circuit box's popover, which picks a built-in circuit, and the Run box's scrub bar
+  wireworld/hud.js       The Circuit box's popover, which picks a built-in circuit or Your circuit, the Run box's
+                         scrub bar, and Edit…
+  wireworld/format.js    readCircuit() and writeCircuit(): the circuit file, the lab's own text format, a run
+                         length per row and layer, read as untrusted data, every count and size checked (tested)
+  wireworld/editorModel.js WireDesign (#236): the editor's box of any size, one byte a cell, the cursor, the
+                         selection, the brush, resizing, and undo and redo as the cells each change touched
+                         (no DOM, no Three.js; tested in Node)
+  wireworld/editorView.js WireEditorView: the editor's 3D view, drawn into the lab's renderer: conductors as
+                         cubes, the working plane's empty cells as dots, the rest shown, faded or hidden;
+                         picks a cube, or the working plane's cell under the pointer
+  wireworld/editor.js    The circuit editor: opening over the mode's view and closing, the panel, the keys,
+                         Open… and Save (circuit files), Resize, and Use, which runs the circuit as Your circuit
   denseStep.js           convolve3D(grid, {wrapping, rules, boundaryRules}): the dense Game of Life 3D (bounded) step, without
                          `state`, so Node can run it
   grid3D.js              Grid3D: a dense size³ Uint8Array plus an `active` list of live cells
@@ -429,7 +442,11 @@ src/
   `flat/history.js`), given Wireworld's seed (`makeSeed`) and engine, so it plays and steps either
   way and seeks. A frame's words are the conductors' states, a byte each, never the box: the view
   placed the points once and only recolours them. It clears all four mode flags, so code that
-  reads them checks `isWireworld()` first, as `computeControl.js` does.
+  reads them checks `isWireworld()` first, as `computeControl.js` does. Its circuit editor
+  (`wireworld/editor.js`, #236) borrows the view as the seed editor does: while it is open
+  (`isWireEditorOpen()`), `animate()` calls `wireEditorFrame()` and returns before the mode's
+  frame; the run waits behind it, paused. Use puts the circuit in `state.wireworld` as
+  `{example: 'custom', circuit}` and starts the mode again.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -465,6 +482,11 @@ src/
   2D variant's step gives `evolveRule30_2D()`'s layers; with walls it differs from it on purpose:
   the old step clamps neighbours to the grid, the flat view has nothing beyond its walls. Its boards are
   at least 3 a side, and B0 is refused there too.
+- **Circuit files come from strangers** (`wireworld/format.js`, #236): read only through
+  `readCircuit()`, which checks the header, every count, row, layer and character, and the box's
+  sides and conductors against the engine's limits before it fills a cell, and never runs
+  anything. A file written by `writeCircuit()` reads back the same and writes out unchanged;
+  `test/wireworld/editor.test.js` holds both.
 - **RLE comes from strangers** (`flat/rle.js`, #214): a pattern file or a paste is read only
   through `readRle()`, which checks every count, size and character before it makes a board, and
   never runs anything. A pattern written by `writeRle()` reads back the same, and reads in and

@@ -469,6 +469,9 @@
           <div class="info-line"><span class="label">Box</span><span id="wire-box" class="value">–</span></div>
           <div class="info-line"><span class="label">Conductors</span><span id="wire-conductors" class="value">–</span></div>
           <p id="wire-circuit-note" class="explore-popover-text explore-popover-quiet wire-circuit-note"></p>
+          <div class="explore-save-actions wire-edit-actions">
+            <button type="button" id="wire-edit" class="glass-button explore-small-button" aria-haspopup="dialog" aria-controls="wire-editor" title="Pause, and edit the circuit in 3D: paint wire, heads and tails, a plane at a time or whole; open and save circuit files">Edit…</button>
+          </div>
           <form id="wire-circuit-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the circuit" novalidate>
             <label class="explore-field" for="wire-example"><span class="explore-field-label">Circuit</span></label>
             <select id="wire-example" class="glass-select"></select>
@@ -751,6 +754,120 @@
     <div class="explore-save-actions seed-editor-actions">
       <button type="button" class="glass-button explore-small-button" data-action="use" title="Make the design the seed, and run it from generation 0">Use</button>
       <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the design (Esc)">Cancel</button>
+    </div>
+  </aside>
+  <!-- Wireworld 3D's circuit editor (src/wireworld/editor.js, #236): over the 3D view, beside the box -->
+  <aside id="wire-editor" class="seed-editor wire-editor" role="dialog" aria-labelledby="wire-editor-title" hidden>
+    <div class="seed-editor-head">
+      <h2 id="wire-editor-title" class="seed-editor-title">Circuit editor</h2>
+      <button type="button" id="wire-editor-help-button" class="glass-button explore-small-button" data-action="help" aria-expanded="false" aria-controls="wire-editor-help" title="Every key (?)">?</button>
+    </div>
+    <p id="wire-editor-note" class="seed-editor-note" hidden></p>
+    <div id="wire-editor-help" class="seed-editor-help" hidden>
+      <dl>
+        <dt>Arrows</dt><dd>Move the cursor across the screen</dd>
+        <dt>Page Up / Down</dt><dd>Move it away from you, or toward you</dd>
+        <dt>Click</dt><dd>Move the cursor to a cell; drag to turn the view</dd>
+        <dt>W H T E</dt><dd>Brush: wire, an electron's head, its tail, or empty</dd>
+        <dt>Space, Enter</dt><dd>Paint the selection with the brush; empty it if it is all that already</dd>
+        <dt>Delete</dt><dd>Empty the selection</dd>
+        <dt>1 2 3 4 5</dt><dd>Select a cell, a line, a plane, a box or all</dd>
+        <dt>Shift+click</dt><dd>Set a box's corner (4 sets it at the cursor)</dd>
+        <dt>X Y Z</dt><dd>The axis a line runs along, or the plane lies across</dd>
+        <dt>[ ]</dt><dd>The plane down or up one: the cursor along the axis</dd>
+        <dt>F</dt><dd>The rest of the box: shown, faded, or hidden for one plane only</dd>
+        <dt>P</dt><dd>Click paints: a click paints the cell it picks</dd>
+        <dt>Ctrl+Z</dt><dd>Undo; Ctrl+Shift+Z or Ctrl+Y redoes</dd>
+        <dt>Esc</dt><dd>Close this list, or the editor, without using the circuit</dd>
+      </dl>
+    </div>
+    <div class="seed-editor-count">Conductors <span><strong id="wire-editor-count">0</strong> in <span id="wire-editor-box">–</span></span></div>
+    <div class="seed-editor-line">Cursor <span id="wire-editor-cursor"></span></div>
+
+    <div class="explore-popover-section">Brush</div>
+    <div class="explore-seed-kind seed-editor-switch wire-editor-brushes" role="group" aria-label="What Space paints">
+      <button type="button" class="seed-kind-option wire-brush-wire" data-brush="1" aria-pressed="true" title="Wire (W)">Wire</button>
+      <button type="button" class="seed-kind-option wire-brush-head" data-brush="2" aria-pressed="false" title="An electron's head (H)">Head</button>
+      <button type="button" class="seed-kind-option wire-brush-tail" data-brush="3" aria-pressed="false" title="An electron's tail (T)">Tail</button>
+      <button type="button" class="seed-kind-option" data-brush="0" aria-pressed="false" title="Empty (E)">Empty</button>
+    </div>
+
+    <div class="explore-popover-section">Select</div>
+    <div class="explore-seed-kind seed-editor-switch" role="group" aria-label="What the selection covers">
+      <button type="button" class="seed-kind-option" data-kind="cell" aria-pressed="true" title="The cursor's cell (1)">1 Cell</button>
+      <button type="button" class="seed-kind-option" data-kind="line" aria-pressed="false" title="The cells through the cursor along the axis (2)">2 Line</button>
+      <button type="button" class="seed-kind-option" data-kind="plane" aria-pressed="false" title="The cells through the cursor across the axis (3)">3 Plane</button>
+      <button type="button" class="seed-kind-option" data-kind="box" aria-pressed="false" title="Every cell from a corner set here to the cursor (4)">4 Box</button>
+      <button type="button" class="seed-kind-option" data-kind="all" aria-pressed="false" title="The whole box (5)">5 All</button>
+    </div>
+    <div class="explore-seed-kind seed-editor-switch seed-editor-axes" role="group" aria-label="The axis a line runs along, or the plane lies across">
+      <button type="button" class="seed-kind-option seed-editor-axis-x" data-axis="0" aria-pressed="false" title="Along or across x (X)">X</button>
+      <button type="button" class="seed-kind-option seed-editor-axis-y" data-axis="1" aria-pressed="true" title="Along or across y, the layers (Y)">Y</button>
+      <button type="button" class="seed-kind-option seed-editor-axis-z" data-axis="2" aria-pressed="false" title="Along or across z (Z)">Z</button>
+    </div>
+    <p id="wire-editor-selection" class="seed-editor-selection" aria-live="polite"></p>
+
+    <div class="explore-popover-section">Change</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="switch" title="Paint the selection with the brush, or empty it if it is all that already (Space or Enter)">Paint</button>
+      <button type="button" class="glass-button explore-small-button" data-action="erase" title="Empty the selection (Delete)">Erase</button>
+      <button type="button" id="wire-editor-paint-on-click" class="glass-button explore-small-button seed-editor-toggle" data-action="paint-on-click" aria-pressed="false" title="A click paints the cell it picks (P)">Click paints</button>
+    </div>
+    <div class="seed-editor-row">
+      <button type="button" id="wire-editor-undo" class="glass-button explore-small-button" data-action="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="wire-editor-redo" class="glass-button explore-small-button" data-action="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)">Redo</button>
+    </div>
+
+    <div class="explore-popover-section">Plane</div>
+    <div class="seed-editor-line">Working in <span id="wire-editor-plane"></span></div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="plane-down" title="The plane below: the cursor one cell back along the axis ([)">Plane down</button>
+      <button type="button" class="glass-button explore-small-button" data-action="plane-up" title="The plane above: the cursor one cell on along the axis (])">Plane up</button>
+    </div>
+    <div class="explore-seed-kind seed-editor-switch" role="group" aria-label="The rest of the box">
+      <button type="button" class="seed-kind-option" data-rest="show" aria-pressed="false" title="Draw the whole box (F cycles)">Show</button>
+      <button type="button" class="seed-kind-option" data-rest="fade" aria-pressed="true" title="Fade every cell off the plane (F cycles)">Fade</button>
+      <button type="button" class="seed-kind-option" data-rest="hide" aria-pressed="false" title="Draw the plane alone (F cycles)">Hide</button>
+    </div>
+    <p class="explore-popover-text explore-popover-quiet"><span id="wire-editor-rest-name">Fade the rest</span>: the plane through the cursor, across the axis, is the one you work in.</p>
+
+    <div class="explore-popover-section">Move the cursor</div>
+    <div class="seed-editor-pad" role="group" aria-label="Move the cursor">
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-up" data-move="ArrowUp" aria-label="Up (Arrow Up)" title="Up (Arrow Up)">↑</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-left" data-move="ArrowLeft" aria-label="Left (Arrow Left)" title="Left (Arrow Left)">←</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-right" data-move="ArrowRight" aria-label="Right (Arrow Right)" title="Right (Arrow Right)">→</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-down" data-move="ArrowDown" aria-label="Down (Arrow Down)" title="Down (Arrow Down)">↓</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-away" data-move="PageUp" title="Away from you (Page Up)">Away</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-near" data-move="PageDown" title="Toward you (Page Down)">Near</button>
+    </div>
+
+    <div class="explore-popover-section">View</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-view="front">Front</button>
+      <button type="button" class="glass-button explore-small-button" data-view="top">Top</button>
+      <button type="button" class="glass-button explore-small-button" data-view="side">Side</button>
+      <button type="button" class="glass-button explore-small-button" data-view="angled">Angled</button>
+    </div>
+
+    <div class="explore-popover-section">Box</div>
+    <div class="seed-editor-row wire-editor-size">
+      <label for="wire-editor-width">x <input type="number" id="wire-editor-width" class="glass-input" min="1" max="1024" step="1" /></label>
+      <label for="wire-editor-height">y <input type="number" id="wire-editor-height" class="glass-input" min="1" max="1024" step="1" /></label>
+      <label for="wire-editor-depth">z <input type="number" id="wire-editor-depth" class="glass-input" min="1" max="1024" step="1" /></label>
+      <button type="button" class="glass-button explore-small-button" data-action="resize" title="Give the box these sides, keeping each cell where it is">Resize</button>
+    </div>
+
+    <div class="explore-popover-section">File</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="open" title="Open a circuit file (.w3d)">Open…</button>
+      <button type="button" class="glass-button explore-small-button" data-action="save" title="Save the circuit as a circuit file (.w3d)">Save</button>
+      <input type="file" id="wire-editor-file" accept=".w3d,.txt,text/plain" hidden />
+    </div>
+    <p id="wire-editor-status" class="explore-popover-text seed-editor-status" role="status" hidden></p>
+    <p id="wire-editor-error" class="explore-error" role="alert" hidden></p>
+    <div class="explore-save-actions seed-editor-actions">
+      <button type="button" class="glass-button explore-small-button" data-action="use" title="Run the circuit from generation 0">Use</button>
+      <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the circuit (Esc)">Cancel</button>
     </div>
   </aside>
   <!-- Game of Life 2D's paint panel (src/flat/painter.js, #214): over the flat view, beside the board -->
@@ -2842,6 +2959,22 @@
     opacity: 0.8;
     font-variant-numeric: tabular-nums;
   }
+  /* Wireworld 3D's circuit editor (#236): its brushes in their states' colours, and the box's sides */
+  .wire-editor-brushes .wire-brush-wire { color: rgb(205, 135, 80); }
+  .wire-editor-brushes .wire-brush-head { color: rgb(160, 240, 255); }
+  .wire-editor-brushes .wire-brush-tail { color: rgb(255, 140, 70); }
+  .wire-editor-size label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .wire-editor-size .glass-input {
+    width: 56px;
+  }
+  /* The HUD's boxes let clicks through to the view; Edit… takes its own */
+  #wire-edit {
+    pointer-events: auto;
+  }
   /* ==== Wireworld 3D (src/wireworld/, #220): its Circuit and Run boxes, and Restart ==== */
   #glass-info-wire,
   #glass-info-wire-run {
@@ -3598,6 +3731,7 @@
     color: #231703;
   }
   body.seed-editor-open .contests-banner,
+  body.wire-editor-open .contests-banner,
   body.flat-painting .contests-banner {
     display: none;
   }
@@ -4865,14 +4999,20 @@
   body.seed-editor-open #glass-display-container,
   body.seed-editor-open #footer-icons,
   body.seed-editor-open #explore-notice,
-  body.seed-editor-open #company-brand {
+  body.seed-editor-open #company-brand,
+  body.wire-editor-open #glass-display-container,
+  body.wire-editor-open #footer-icons,
+  body.wire-editor-open #explore-notice,
+  body.wire-editor-open #company-brand {
     display: none !important;
   }
   /* The view takes the editor's keys: a thin ring when it has them from the keyboard */
-  body.seed-editor-open canvas:focus {
+  body.seed-editor-open canvas:focus,
+  body.wire-editor-open canvas:focus {
     outline: none;
   }
-  body.seed-editor-open canvas:focus-visible {
+  body.seed-editor-open canvas:focus-visible,
+  body.wire-editor-open canvas:focus-visible {
     outline: 2px solid rgba(120, 180, 255, 0.45);
     outline-offset: -2px;
   }

@@ -13,6 +13,7 @@
 }
 body.company-modal-open .top-actions,
 body.seed-editor-open .top-actions,
+body.wire-editor-open .top-actions,
 body.flat-painting .top-actions {
   display: none;
 }
