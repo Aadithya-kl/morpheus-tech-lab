@@ -23,6 +23,7 @@ CONTRIBUTING.md          How to contribute: setup from a fork, branches, pull re
                          handling contest entries (maintainers)
 CODE_OF_CONDUCT.md       Contributor Covenant 2.1, unmodified apart from the enforcement contact
 SECURITY.md              Supported versions (latest only) and private vulnerability reporting
+MANUAL.md                What every mode, setting, file format and limit does; the README keeps one line a mode
 ROADMAP.md               The public roadmap: the engine, new demos, the brand restyle, community
 RELEASING.md             Branches, versions, changelog format and the release steps
 CHANGELOG.md             What each version changed (Keep a Changelog)
@@ -409,7 +410,9 @@ src/
                          or a wrapping arena against wrapping on (`wrap: true`); `npm test`, the bench and the
                          dev console run it
   color.css, style.css   Theme colours and layout
-  assets/images/         Logos, README images
+  assets/images/         Logos, README images; readme/ holds the Rules section's pictures, from the guide,
+                         and Process's history (progress-N: GIFs, 320 px, 8 fps, 64 colours; math-matrix.gif drawn with
+                         the guide's iso.js; now-*.gif recorded from the lab itself, 320×240)
 ```
 
 ## Core patterns
@@ -650,7 +653,7 @@ src/
 - **Memory is `size³ × generations` bytes**, all held at once (Rule 30's stacked view too:
   `Grid3D` always allocates the whole cube; the sandpile keeps `size²` a frame, `size³` in 3D), plus
   each generation's `active` list, which costs far more per live cell (an array of three numbers
-  each). With the GPU the step is no longer the limit: memory and rendering are (README §4). The precomputed modes have no size or generation
+  each). With the GPU the step is no longer the limit: memory and rendering are (MANUAL.md, Limits). The precomputed modes have no size or generation
   cap (#123), only advice: `memoryAdvice.js` estimates a run, and above `CONFIRM_BYTES` Apply
   asks first. That threshold is the line that is tested: a change to it, to the estimate, or to
   what a run holds is tested with runs at the threshold, on the GPU and on the CPU, in each
@@ -722,8 +725,8 @@ live cell; with the GPU computing the steps, building and holding those lists, a
 
 ## End-of-session obligations
 
-- New or changed simulation mode or seed: update `README.md` (Simulation modes) and
-  `ARCHITECTURE.md` (Domain model).
+- New or changed simulation mode or seed: update `MANUAL.md` (Simulation modes), its one line in
+  `README.md` (Status), and `ARCHITECTURE.md` (Domain model).
 - New module or data flow: update the module layout here and `ARCHITECTURE.md`.
 - New rule or risk: add it here.
 - User-visible change: add a line under `## [Unreleased]` in `CHANGELOG.md`.

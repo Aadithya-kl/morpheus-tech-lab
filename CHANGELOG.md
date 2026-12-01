@@ -71,6 +71,13 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   In a browser it runs at about 4,000 generations a second, two or three of Life.
 
 ### Changed
+- The README is shorter and says what the lab is for: a platform for the community to explore
+  and research cellular automata. Its Rules section shows each outcome in 2D and in 3D, with
+  pictures from the guide, and its Process is a flow chart
+  of how the lab was built, with pictures from each stage beside it. Its Status lists
+  each mode in a line, and Run Locally only the basics; the full detail of every mode,
+  setting, limit and command-line script moved to `MANUAL.md`, with a state transition table
+  that holds for any rule.
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
   the board, which scrolls once it is full, without end: it keeps only the rows shown, where the
   3D view held a whole cube for every generation (about 0.95 GB at 100 generations). Click a cell
