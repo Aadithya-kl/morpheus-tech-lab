@@ -23,6 +23,7 @@ CONTRIBUTING.md          How to contribute: setup from a fork, branches, pull re
                          handling contest entries (maintainers)
 CODE_OF_CONDUCT.md       Contributor Covenant 2.1, unmodified apart from the enforcement contact
 SECURITY.md              Supported versions (latest only) and private vulnerability reporting
+MANUAL.md                What every mode, setting, file format and limit does; the README keeps one line a mode
 ROADMAP.md               The public roadmap: the engine, new demos, the brand restyle, community
 RELEASING.md             Branches, versions, changelog format and the release steps
 CHANGELOG.md             What each version changed (Keep a Changelog)
@@ -32,8 +33,12 @@ scripts/verify.mjs       Checks result files from the unbounded engine in Node: 
                          several files (public/hall-of-fame/results/*.json); the worst verdict sets the exit status
 scripts/reference-hashes.mjs Computes a run's reference table: the hash of every generation, for checking Speed by lookup;
                          --contest speed-1 takes the run from contests.js
+scripts/wireworld.mjs    Wireworld 3D's circuit builder (#238): list and build the built-in circuits as circuit
+                         files, build the Rule 30 machine with other cells or seeds, build the Game of Life
+                         computer from an RLE pattern, and search for parts as the lab's were found
 scripts/bench.mjs        Benchmarks for the unbounded engine (#39): chunk sizes, seeds and rules, bytes against bit-packed
-                         cells, the dense convolve3D(), serialization, the Speed candidates and the Discovery worst case
+                         cells, the dense convolve3D(), serialization, the Speed candidates and the Discovery worst case;
+                         life2d, Game of Life 2D's step by board size, edge and rule, and playing backward (#212)
 scripts/bench/           The bench's parts: lib.mjs (timing, seeds, rules, tables; no Node APIs), bitpacked.mjs (a
                          bit-packed one-chunk step, bench only), candidates.mjs (Speed candidates, each rebuilt from a
                          number; --run writes one's run), worst-case.mjs (writes the Discovery worst-case result file)
@@ -68,7 +73,36 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          against published facts (automata.test.js), and its steps, its sources, its 3D camera
                          and that every animation draws (steps.test.js); atlas/ checks the Atlas's counts by brute
                          force, against Packard and Wolfram's table and an independent computation (counts.test.js),
-                         and its paper's markup, citations, links and printed numbers (paper.test.js)
+                         and its paper's markup, citations, links and printed numbers (paper.test.js);
+                         flat/ checks the flat board's bit layout, and copying, cropping and pasting boards
+                         (board.test.js), the flat view's camera:
+                         fit, zoom about the pointer, pan and limits (camera.test.js), Game of Life 2D's engine
+                         against the reference and published facts, and its rules (life.test.js), going
+                         backward under any budget (history.test.js), the run loop on a fake clock
+                         (loop.test.js), its settings and seeds, a painted one included (setup.test.js),
+                         RLE read in and written out unchanged, and refused when it can't run (rle.test.js),
+                         and painting: each tool, undo and redo, and the stamps as published (paint.test.js);
+                         sandpile/ checks the sandpile's engine: grains conserved, the order of topplings not
+                         mattering, the engine against the reference, flat and in 3D, and the recurrent piles
+                         of the 3 × 3 grid and the 2 × 2 × 2 cube against their spanning trees (pile.test.js);
+                         wireworld/ checks Wireworld 3D's engine against the reference, walls included, a 2D
+                         circuit in one layer against 2D Wireworld, a crossing with no leak either way, a run
+                         going backward through FlatRun, and the Worker's loop (engine.test.js); circuit
+                         files read in and written out unchanged, and refused when they can't make a
+                         circuit, and the editor's model: painting, selections, resizing, undo (editor.test.js);
+                         each part's truth table at the lab's period over random inputs, with no pulse
+                         back up an input, wires keeping their lag, clocks playing their patterns, AND
+                         and the half adder, and every gallery circuit against its note (gallery.test.js);
+                         the Rule 30 machine against the lab's Rule 30, lap by lap, and the search finding
+                         the lab's diode again (rule30machine.test.js); a searched wire keeping its lag
+                         over another (gallery.test.js); a Game of Life cell giving B3/S23 for all 512
+                         cases of its inputs, slot for slot, and keeping to its size (lifecell.test.js);
+                         the Game of Life computer against the lab's Game of Life on an 8 × 8 torus, lap by
+                         lap, from a glider, a blinker and a soup, and its lamps showing the seed
+                         (lifecomputer.test.js);
+                         Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
+                         the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
+                         by jumps under any budget, the 2D variant backward, and its settings and seeds
 src/
   main.js                Boot: Game of Life 3D (unbounded) (startExplore()) by default, or initSimulation(); then animate()
   browser.js             detectBrowser(): the browser's name and version, from navigator.userAgentData or the
@@ -80,6 +114,56 @@ src/
   simulationModel.js     Builds the Three.js Points geometry from the history; updatePoints() per frame
   matrixFunctions.js     The automata: generateSimulation() and each mode's evolve step (the CPU reference);
                          convolve3D() here passes `state`'s settings to denseStep.js
+  sandpile/              The Abelian sandpile (#219), without `state`: pile.js, the engine (32-bit counts, an
+                         open edge, settling from a worklist); reference.js, the simple engine the tests check
+                         it against; run.js, a run's frames (one byte a cell, points built when shown);
+                         colors.js, the grains' colours
+  wireworld/             Wireworld 3D (#220): circuits in a box, run in a Worker over the flat modes' FlatRun
+  wireworld/circuit.js   Circuit: a box's conductors, sorted, and each one's conducting neighbours among its 26;
+                         WireStepper: a generation, stepping only the wires beside a head; the states (no DOM;
+                         tested in Node)
+  wireworld/reference.js stepReference3D() and stepReference2D(): every cell counted one by one, what the
+                         tests check circuit.js against, and 2D Wireworld, sharing nothing with it
+  wireworld/engine.js    wireSeed() and WireEngine: FlatRun's seed and engine, a generation being the conductors'
+                         states, a byte each (no DOM; tested in Node)
+  wireworld/sketch.js    Sketch: drawing a circuit in code, wires as paths point to point; build() (tested)
+  wireworld/examples.js  The built-in circuits, each drawn with a Sketch, and their notes (tested)
+  wireworld/run.worker.js The Web Worker that serves one run: FlatLoop with wireSeed() and a WireEngine
+  wireworld/wireworld.js The mode's life: startWireworld(), stopWireworld(), wireworldFrame(), the slice, and the
+                         control bar's wireTogglePlay(), wireStep(), wireRestart(), etc.
+  wireworld/view.js      WireView: the conductors as points in the 3D scene, placed once and recoloured by state
+                         each frame, a slice drawing one plane, and the box's outline; a circuit's own
+                         framing, from above or from in front
+  wireworld/hud.js       The Circuit box's popover, which picks a built-in circuit or Your circuit, the Run box's
+                         scrub bar, and Edit…
+  wireworld/parts.js     The parts (#237), each found for the lab by searching small windows of cells: diode,
+                         OR, XOR, AND-NOT, as stencils with ports and timing; placePart(); PERIOD, 6 (tested)
+  wireworld/builder.js   Builder: parts placed, and wires routed between them with exact timing: forward
+                         wires keep a pulse's lag, steps along z add to it, a lift passes over other wires;
+                         wire(), a forward wire found by search (findWire()), round, over or under what is
+                         drawn; clock(), a ring that plays a pattern at a phase; pulseTime() (no DOM; tested)
+  wireworld/gallery.js   The gallery: clock, diode, OR, XOR, AND-NOT, AND, half and full adder, memory cell,
+                         each driven by clocks, with probes for the tests; placeAnd(), placeHalfAdder(),
+                         placeFullAdder()
+  wireworld/rule30machine.js rule30Machine() (#238): Rule 30's cells as ORs and XORs, each state a stream
+                         round a loop, a lap a generation, seeded from magazines, shown on meanders (tested)
+  wireworld/lifeCell.js  placeLifeCell() (#244): one cell of the Game of Life computer, B3/S23 from 9 inputs
+                         by an adder tree, its parts stacked in bands of layers; lifeCellBench() (tested)
+  wireworld/lifeComputer.js lifeComputer() (#245): 64 Life cells on an 8 × 8 torus, each state a stream round a
+                         loop, a lap a generation, joined by forward links in stages; seeded by running a lap;
+                         lamps on a screen; LIFE_EXAMPLES, its gallery entries, one a seed (tested)
+  wireworld/search.js    searchParts(): every filling of a small window between wires, kept when it holds
+                         its truth table at the lab's period; how the parts were found (tested)
+  wireworld/format.js    readCircuit() and writeCircuit(): the circuit file, the lab's own text format, a run
+                         length per row and layer, read as untrusted data, every count and size checked (tested)
+  wireworld/editorModel.js WireDesign (#236): the editor's box of any size, one byte a cell, the cursor, the
+                         selection, the brush, resizing, and undo and redo as the cells each change touched
+                         (no DOM, no Three.js; tested in Node)
+  wireworld/editorView.js WireEditorView: the editor's 3D view, drawn into the lab's renderer: conductors as
+                         cubes, the working plane's empty cells as dots, the rest shown, faded or hidden;
+                         picks a cube, or the working plane's cell under the pointer
+  wireworld/editor.js    The circuit editor: opening over the mode's view and closing, the panel, the keys,
+                         Open… and Save (circuit files), Resize, and Use, which runs the circuit as Your circuit
   denseStep.js           convolve3D(grid, {wrapping, rules, boundaryRules}): the dense Game of Life 3D (bounded) step, without
                          `state`, so Node can run it
   grid3D.js              Grid3D: a dense size³ Uint8Array plus an `active` list of live cells
@@ -98,10 +182,61 @@ src/
                          popovers, whose Apply runs initSimulation() again, asking first above a high
                          memory estimate (#123); each mode keeps its own settings
   gpu/device.js          WebGPU status ('ready', 'no-webgpu', 'no-adapter', 'device-failed') and the one GPUDevice
-  gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D) on the GPU: evolveOnGpu() yields each generation
+  gpu/engine.js          Game of Life 3D (bounded) and Rule 30 (1D, 2D; only the 2D variant's stacked view is
+                         reached since #215) on the GPU: evolveOnGpu() yields each generation
+  gpu/sandpile.js        settleOnGpu(): the sandpile's initial sand settled on the GPU, when gpuPays() (#230)
   gpu/computeControl.js  The GPU compute toggle: its GPU/CPU badge, the remembered choice, the "why not" popover
-  gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's
-  shaders/*.wgsl         The WGSL compute shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D)
+  gpu/compare.js         Not bundled: run from the dev console to check the GPU's generations against the CPU's;
+                         compareFlatGpuWithCpu() and compareFlatAll() for Game of Life 2D, forward and backward;
+                         compareSandpileGpuWithCpu() and compareSandpileAll() for the sandpile's settling
+  shaders/*.wgsl         The WGSL shaders: gameOfLife3D.wgsl, rule30.wgsl (1D and 2D), life2d.wgsl (Game of Life
+                         2D's step and live count), sandpile.wgsl (a parallel toppling pass and a check),
+                         compute; flatView.wgsl, the flat view's draw
+  flat/                  The flat modes (#210): Game of Life 2D and Rule 30 (#215), on a board drawn flat
+  flat/modes.js          FLAT_MODES, isFlatMode(): which modes are flat, with no imports, for modules Node loads
+  flat/flat.js           isFlat(), startFlat(), stopFlat(), flatFrame(): the mode's life, its run's Worker and
+                         the HUD's readouts; the control bar's flatTogglePlay(), flatStep(), flatRestart(), etc.;
+                         openFlatPaint(): Paint, whose Use starts a new run from the painted board (#214)
+  flat/hud.js            The Board box's popover (size, edge, rule, seed, a painted one kept; in Rule 30, 3D, the
+                         2D variant's view, flat or stacked, and Rule 30's seeds), whose Apply starts
+                         a new run; the scrub bar
+  flat/board.js          Board: cells bit-packed 32 to a Uint32, row after row; place(), copyBoard(), forEachLive(),
+                         bounds(), crop(), paste() (no DOM; tested in Node)
+  flat/rle.js            readRle() and writeRle(): RLE, the text format of Life patterns, read as untrusted data,
+                         every count and size checked (no DOM; tested in Node)
+  flat/paint.js          PaintModel: painting a board, its history as the words each change touched; STAMPS,
+                         orient(), lines, boxes and outlines (no DOM; tested in Node)
+  flat/painter.js        The paint panel (#214): the tools on the flat view (FlatView.setTool()), the keys, the
+                         preview on a 2D canvas over the board, Import… and Export, copy and paste, Use and Cancel
+  flat/rules.js          validateRules() (0 to 8, refuses B0), parseRule() and ruleText() for B…/S… (tested in Node)
+  flat/life.js           LifeStepper: one generation of a board, 32 cells at a time, wrapping or walled (tested in Node)
+  flat/reference.js      ReferenceLife: one byte a cell, counted one by one; what the tests check life.js against;
+                         ReferenceRule30, the same for rule30.js
+  flat/rule30.js         rule30Row() (Rule 30 (1D), a row 32 cells at a time) and Rule30Stepper2D (the lab's 2D
+                         variant, LifeStepper's calls), wrapping or walled (#215) (tested in Node)
+  flat/line.js           LineRun: Rule 30 (1D)'s run, a window of the latest rows that scrolls without end, going
+                         backward from row keyframes; FlatRun's calls (#215) (tested in Node)
+  flat/rule30Setup.js    Rule 30's settings (state.rule30): 1D or 3D, each one's board and seed, the seed row's
+                         clicked cells (withSeedCell()), rule30SeedBoard() (tested in Node)
+  flat/history.js        FlatRun: a run that goes backward, from keyframes and the latest generations, over an
+                         engine: CpuEngine (Life, or Rule 30's 2D variant), or the GPU's, whose keyframes arrive
+                         late (tested in Node)
+  flat/gpuEngine.js      GpuEngine (#213): the cells in two GPU buffers stepped by shaders/life2d.wgsl, the recent
+                         generations in a GPU ring, keyframes and the live count read back; batches sized to the GPU
+  flat/loop.js           FlatLoop: the run's loop and its messages: play either way, step, seek, rate, frames;
+                         makeFlatRun() picks the run by the start's automaton (life, rule30, rule30_2D); in
+                         the Worker on the CPU, on the page on the GPU, waiting for the GPU between turns
+  flat/run.worker.js     The Web Worker that serves one FlatLoop, on the CPU
+  flat/setup.js          The settings (state.flat): defaultSetup(), readSetup(), SEEDS, seedBoard(), and a painted or
+                         imported seed, PATTERN: patternSeed(), withSeed() (tested in Node)
+  flat/camera.js         FlatCamera: the middle of the view and pixels per cell; fit clear of the insets, zoom
+                         about a point, pan, the limits; gridStrength() (no DOM; tested in Node)
+  flat/view.js           FlatView: the canvas in #flat-stage, the backend (WebGPU or WebGL2), drag, wheel,
+                         pinch and keys, and drawing only when something changed; a tool, while painting, takes
+                         one pointer's drag
+  flat/glRenderer.js     The WebGL2 backend: the board's words in an R32UI texture, one triangle, a fragment shader
+  flat/gpuRenderer.js    The WebGPU backend: the words in a storage buffer, drawn by shaders/flatView.wgsl; or,
+                         on the GPU, the buffer GpuEngine wrote last (useBuffer())
   unbounded/             Game of Life 3D without edges, shown by Game of Life 3D (unbounded). Imports no `state`, so it runs
                          in Node, a Web Worker or the browser
   unbounded/world.js     World: the chunk store (chunks as slots in large slabs), seeding, the limits, and the
@@ -219,7 +354,8 @@ src/
                          the lab; ?page=<id>&wait leaves a page open, for a look or a screenshot
   explore/               The Game of Life 3D (unbounded) mode, called Explore until #116 (the code keeps `explore`): the unbounded engine on the page (#37)
   explore/explore.js     Starts and drives the run, the control bar's commands in Game of Life 3D (unbounded), the HUD box and notices
-                         (ships leaving, #103), and the save popover
+                         (ships leaving, #103), and the save popover; writeJsonFile() and writeTextFile(), which the
+                         seed editor and Game of Life 2D's Export write through
   explore/save.js        Save this generation (a result file with the generation's cells, as a contest entry is,
                          refused once a ship has left, #103), Save simulation (a seed and its rules) and
                          Save seed (its cells only, #130), and reading them back for Load simulation… and
@@ -274,7 +410,9 @@ src/
                          or a wrapping arena against wrapping on (`wrap: true`); `npm test`, the bench and the
                          dev console run it
   color.css, style.css   Theme colours and layout
-  assets/images/         Logos, README images
+  assets/images/         Logos, README images; readme/ holds the Rules section's pictures, from the guide,
+                         and Process's history (progress-N: GIFs, 320 px, 8 fps, 64 colours; math-matrix.gif drawn with
+                         the guide's iso.js; now-*.gif recorded from the lab itself, 320×240)
 ```
 
 ## Core patterns
@@ -304,6 +442,46 @@ src/
   live in `state.explore`, a value from `setup.js` that is replaced, never edited, and only
   through `setup.js`'s changes, which check that it still makes a run. They are set from the
   HUD's boxes.
+- **The flat modes draw on their own canvas** (`src/flat/`, #210). Game of Life 2D
+  (`simulationMode === 'life2d'`) never reaches `initSimulation()` either: the Mode popover's
+  Apply calls `enterFlat()` (`controls.js`), which calls `startFlat()`; leaving the mode
+  (`beforeRun`, `restartExplore()`, `enterContests()`) calls `stopFlat()`. `animate()` calls
+  `flatFrame()` and returns before the 3D render. The view makes its canvas in `#flat-stage`, a
+  fresh one per backend, and never touches `state.renderer`, the scene or the camera. The GPU
+  toggle there picks where it computes and draws, the GPU with WebGPU or the CPU with WebGL2,
+  and restarts the mode at once. On the CPU its run lives in a Worker (`flat/run.worker.js`),
+  never on the page. On the GPU (#213) the same `FlatLoop` runs on the page, because the view and
+  the compute shader share the one GPUDevice; it only queues GPU work, and waits for the GPU
+  between turns. Either way the play, step, reverse and restart handlers, and the speed slider,
+  check `isFlat()` and send the run commands; it posts frames, and `flatFrame()` draws the latest:
+  a CPU frame's words, or the GPU's buffer where it is. Its settings live in `state.flat`, from `flat/setup.js`,
+  replaced, never edited. Code that looks at the mode flags must check `isFlat()` first, as for
+  Explore: a flat mode clears all four. Paint (`flat/painter.js`, #214) pauses the run and
+  paints a copy of the board shown; while it is open, `flatFrame()` draws the painted board, not
+  the run's frames, and the control bar's handlers do nothing. Use never edits the run: it puts
+  the board in `state.flat` as the seed and starts a new run, in a fresh Worker, in the same view.
+- **Rule 30 is a flat mode too** (`simulationMode === 'rule30'`, #215), with its settings in
+  `state.rule30` (`flat/rule30Setup.js`). It computes on the CPU only, in the Worker: the GPU
+  toggle picks only what draws it. Rule 30 (1D) runs as a `LineRun` (`flat/line.js`), whose
+  board is the window of rows the view shows; while its top row is generation 0, the view's
+  seed-row tool takes clicks there (a tool with `painting: false`). It has no Paint. Its stacked
+  3D view is a precomputed mode of its own, `rule30Stack` (`useRule30_2D`), which the Mode popover
+  doesn't list: Rule 30's Board popover opens it (`openStackedRule30()`, through
+  `setFlatHooks()`), and its Grid popover goes back to the flat view. `useRule30`, the 1D
+  precomputed run, is never set any more.
+- **Wireworld 3D runs a circuit in a Worker and draws it in the 3D scene** (`src/wireworld/`,
+  #220). `simulationMode === 'wireworld'` never reaches `initSimulation()`: the Mode popover's
+  Apply calls `enterWireworld()` (`controls.js`), which calls `startWireworld()`; leaving the mode
+  calls `stopWireworld()`. `animate()` calls `wireworldFrame()`, then renders the scene as for
+  Explore. The run is the flat modes' `FlatLoop` and `FlatRun` (`flat/loop.js`,
+  `flat/history.js`), given Wireworld's seed (`makeSeed`) and engine, so it plays and steps either
+  way and seeks. A frame's words are the conductors' states, a byte each, never the box: the view
+  placed the points once and only recolours them. It clears all four mode flags, so code that
+  reads them checks `isWireworld()` first, as `computeControl.js` does. Its circuit editor
+  (`wireworld/editor.js`, #236) borrows the view as the seed editor does: while it is open
+  (`isWireEditorOpen()`), `animate()` calls `wireEditorFrame()` and returns before the mode's
+  frame; the run waits behind it, paused. Use puts the circuit in `state.wireworld` as
+  `{example: 'custom', circuit}` and starts the mode again.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -319,17 +497,60 @@ src/
   own scene into `state.renderer`, only when something changed, and turns `state.controls` off.
   Closing it disposes of its scene and controls and gives the view back. Never create a renderer
   or a canvas for it.
-- **GPU first, CPU after.** For Game of Life 3D (bounded) and Rule 30, `generateSimulation()` runs
+- **GPU first, CPU after.** For Game of Life 3D (bounded) and Rule 30's stacked view, `generateSimulation()` runs
   `evolveOnGpu()` when `state.gpuCompute` is on and a device is ready, then its CPU loop computes
   whatever generations remain: all of them if the GPU was off or unavailable, the rest if the
-  device was lost part way. Sine Wave and the sandpile run on the CPU only.
+  device was lost part way. The sandpile settles a large initial sand with `settleOnGpu()` when
+  `gpuPays()`, then its CPU loop drops each generation's grains (#230): a GPU pass sweeps the whole
+  grid, so it pays only for a big settling. If the GPU fails, the pile settles on the CPU from its
+  initial sand. Sine Wave runs on the CPU only.
 
 ## Invariants
 
+- A flat board's cell (x, y) is bit `x & 31` of word `y * stride + (x >> 5)`, y down; a row's
+  unused high bits stay 0. Both flat-view backends read that layout as it is, and the engine
+  keeps the unused bits 0.
+- **Game of Life 2D's engine gives exactly the reference's cells** (`flat/reference.js`), and a
+  generation reached going backward is the one going forward made, bit for bit. So do Rule 30's
+  on the flat view (`flat/rule30.js`, against `ReferenceRule30`), and Rule 30 (1D)'s window
+  (`flat/line.js`) holds the same rows however it reached its generation. With wrapping on, the
+  2D variant's step gives `evolveRule30_2D()`'s layers; with walls it differs from it on purpose:
+  the old step clamps neighbours to the grid, the flat view has nothing beyond its walls. Its boards are
+  at least 3 a side, and B0 is refused there too.
+- **Wireworld's parts keep a pulse's lag** (`wireworld/parts.js`, `builder.js`, #237). A pulse
+  moves one cell a generation, and a part's latency equals its width, so with wires drawn forward
+  (every step one cell along +x) the generation less x is the same all along a signal. The parts
+  hold their truth tables at PERIOD (6) whatever came before, and never send a pulse back up an
+  input; AND-NOT's B must come 2 generations before A. The builder refuses a wire that touches
+  anything but its own path and its two ends. Change a part, the builder's paths or a clock, and
+  `npm test` checks every part, AND, the half adder and every gallery circuit again; the Game
+  of Life cell and computer (`lifeCell.js`, `lifeComputer.js`) are checked against Life, case
+  by case and lap by lap. Their links must all run forward and every loop be whole slots.
+- **Circuit files come from strangers** (`wireworld/format.js`, #236): read only through
+  `readCircuit()`, which checks the header, every count, row, layer and character, and the box's
+  sides and conductors against the engine's limits before it fills a cell, and never runs
+  anything. A file written by `writeCircuit()` reads back the same and writes out unchanged;
+  `test/wireworld/editor.test.js` holds both.
+- **RLE comes from strangers** (`flat/rle.js`, #214): a pattern file or a paste is read only
+  through `readRle()`, which checks every count, size and character before it makes a board, and
+  never runs anything. A pattern written by `writeRle()` reads back the same, and reads in and
+  writes out unchanged; `test/flat/rle.test.js` holds both.
 - `Grid3D` index is `x + y*size + z*size²`. `data` and `active` must agree. Write through
-  `set()`, or rebuild `active` after writing `data` directly (as the sandpile does).
-- Rule 30 has depth 1 and the sandpile lives in the `z = 0` plane, with heights capped at 255.
-  Rendering reads `matrixDepth` for that.
+  `set()`, or rebuild `active` after writing `data` directly.
+- Rule 30 has depth 1. Rendering reads `matrixDepth` for that.
+- **The sandpile never loses a grain but off its edge** (`src/sandpile/`, #219). Its edge is
+  always open, whatever the wrapping setting, so every pile settles, and settles to exactly what
+  `reference.js` gives: `npm test` checks both. Counts are 32-bit while a pile settles. Its frames
+  aren't `Grid3D`s: a `SandpileFrame` keeps one byte a cell of its one layer (its cube, in 3D),
+  which clips only a drop frame's centre (the picture, never the pile), and builds its `active`
+  list on each read: `[x, y, height]` a grain flat, `[x, y, z, count]` a cell in 3D. A run drops
+  at most `MAX_GRAINS[dims]` in all, since topplings grow with the square of the grains flat
+  (about the 5/3 power in 3D). 2D and 3D each keep their own settings, in `sandpileParams.byDims`.
+- **Wireworld 3D's engine gives exactly the reference's cells** (`wireworld/reference.js`), in a box
+  with walls: nothing lies beyond it and nothing wraps. A wire becomes a head when 1 or 2 of its
+  26 neighbours are heads, so a 2D circuit in one layer runs exactly as 2D Wireworld does; the
+  tests check both. An empty cell never changes, so a circuit's conductors are fixed when it is
+  built, and a step touches only the wires beside a head.
 - Game of Life 3D (bounded) boundary rules (corner, edge, face) apply only when grid wrapping is off.
   Isolation and overcrowding are always derived from survival, never set by hand.
 - **The GPU gives exactly the CPU's generations**, cell for cell, wrapping or not, with the
@@ -341,6 +562,13 @@ src/
   with `src/gpu/compare.js` at 50³ and 100³, wrapping on and off, before opening a pull
   request. The GPU's `active` lists hold the same cells in index order; nothing may depend on
   that order. A seed that isn't a plain 0/1 grid (`isPlainGrid()`) runs on the CPU.
+  Game of Life 2D's shader (`life2d.wgsl`) takes `flat/life.js`'s step word for word: change
+  them together, and run `compareFlatAll()` from `src/gpu/compare.js` before opening a pull
+  request; it checks both edges, five rules and widths either side of a word, forward and
+  backward. On the GPU, nothing comes back to the CPU but keyframes, the live count and, for
+  Paint, the board once. The sandpile's shader (`sandpile.wgsl`) topples every cell at or over the
+  threshold at once, which settles to exactly `pile.js`'s pile, the model being abelian: change
+  either, and run `compareSandpileAll()` before opening a pull request.
 - Any GPU failure falls back to the CPU without an error: no WebGPU, no adapter, a device that
   fails to start, or a device lost mid-run. Every GPU file starts with
   `// SPDX-License-Identifier: Apache-2.0`, and uses only the browser's WebGPU API.
@@ -422,10 +650,10 @@ src/
 
 - **`npm run deploy` publishes to the world immediately.** Only a maintainer runs it, from `main`,
   as a step of [RELEASING.md](RELEASING.md). Agents never deploy.
-- **Memory is `size³ × generations` bytes**, all held at once (Rule 30 and the sandpile too:
-  `Grid3D` always allocates the whole cube), plus each generation's `active` list, which costs
-  far more per live cell (an array of three numbers each). With the GPU the step is no longer the
-  limit: memory and rendering are (README §4). The precomputed modes have no size or generation
+- **Memory is `size³ × generations` bytes**, all held at once (Rule 30's stacked view too:
+  `Grid3D` always allocates the whole cube; the sandpile keeps `size²` a frame, `size³` in 3D), plus
+  each generation's `active` list, which costs far more per live cell (an array of three numbers
+  each). With the GPU the step is no longer the limit: memory and rendering are (MANUAL.md, Limits). The precomputed modes have no size or generation
   cap (#123), only advice: `memoryAdvice.js` estimates a run, and above `CONFIRM_BYTES` Apply
   asks first. That threshold is the line that is tested: a change to it, to the estimate, or to
   what a run holds is tested with runs at the threshold, on the GPU and on the CPU, in each
@@ -497,8 +725,8 @@ live cell; with the GPU computing the steps, building and holding those lists, a
 
 ## End-of-session obligations
 
-- New or changed simulation mode or seed: update `README.md` (Simulation modes) and
-  `ARCHITECTURE.md` (Domain model).
+- New or changed simulation mode or seed: update `MANUAL.md` (Simulation modes), its one line in
+  `README.md` (Status), and `ARCHITECTURE.md` (Domain model).
 - New module or data flow: update the module layout here and `ARCHITECTURE.md`.
 - New rule or risk: add it here.
 - User-visible change: add a line under `## [Unreleased]` in `CHANGELOG.md`.

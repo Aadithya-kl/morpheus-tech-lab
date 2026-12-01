@@ -5,6 +5,11 @@ import { initControls } from './controls.js';
 import { initSpace } from './space.js';
 import { isOutOfMemory, outOfMemoryText } from './memoryAdvice.js';
 import { holdWidth, countWidth } from './readouts.js';
+import { pointCapacity } from './sandpile/run.js';
+import { grainColor, countColor } from './sandpile/colors.js';
+
+// One colour reused for every grain a frame draws, rather than one allocated per grain
+const sandScratch = new THREE.Color();
 
 // Each rebuild gets a number. A GPU run awaits the GPU, so another rebuild can start while one
 // is computing; only the latest one may write its result.
@@ -23,6 +28,8 @@ export async function initSimulation() {
     size: state.sim_size,
     generations: state.sim_generations,
     initialSand: state.sandpileParams?.initialSand,
+    perGeneration: state.sandpileParams?.perGeneration,
+    dims: state.sandpileParams?.dims,
   };
 
   try {
@@ -60,7 +67,9 @@ export async function initSimulation() {
     state.simulationData = simulationData;
 
     const depth = state.useRule30 ? 1 : simSize;
-    state.simulationModel =  await buildSimulationModel(simSize, depth);  // Simulation Model
+    // A flat sandpile draws its grains as columns, not one point per cell of the cube
+    const capacity = state.useSandpile ? pointCapacity(simSize, state.sandpileParams.dims) : simSize * simSize * depth;
+    state.simulationModel = await buildSimulationModel(simSize, depth, capacity);  // Simulation Model
     
     // Model Data to build scene
     const geometry = state.simulationModel.geometry;
@@ -140,13 +149,13 @@ export function memoryNote(text) {
 }
 
 // Point Cloud
-async function buildSimulationModel(simSize, depth) {
+async function buildSimulationModel(simSize, depth, capacity) {
 
     const matrixSize = simSize;
     const matrixDepth = depth;
     const cellSize = state.cellSize ?? 1.2; // Use state cell size or default
     const geometry = new THREE.BufferGeometry();
-    const maxParticles = matrixSize * matrixSize * matrixDepth;
+    const maxParticles = capacity;
     const positions = new Float32Array(maxParticles * 3);
     const colors = new Float32Array(maxParticles * 3);
 
@@ -168,7 +177,8 @@ async function buildSimulationModel(simSize, depth) {
         positions: positions,
         colors: colors,
         matrixSize: matrixSize,
-        matrixDepth: matrixDepth
+        matrixDepth: matrixDepth,
+        capacity: maxParticles
     }
 }
 
@@ -194,10 +204,14 @@ export function updatePoints() {
   const spanZ = matrixDepth > 1 ? matrixDepth - 1 : 0;
   const halfSpanZ = spanZ / 2;
 
-  // Special handling for sandpile mode (2D simulation, 3D visualization)
-  const isSandpile = state.useSandpile;
+  // A flat sandpile draws each cell's grains as a column, z its height (sandpile/run.js); a 3D
+  // pile is drawn as the other modes are, one point a cell, coloured by its count
+  const sandDims = state.useSandpile ? grid.dims : 0;
+  const isSandpile = sandDims === 2;
   
-  for (const [x, y, z] of grid.active) {
+  const capacity = state.simulationModel.capacity;
+  for (const [x, y, z, count] of grid.active) {
+    if (i >= capacity) break; // the buffers hold no more; pointCapacity() keeps a run within them
     let worldX, worldY, worldZ;
     let normX, normZ;
     let color;
@@ -226,32 +240,7 @@ export function updatePoints() {
       
       normX = x / (matrixSize - 1);
       
-      // Coherent color scheme for first 4 layers (heights 0-3)
-      // These are the most common since threshold is 4
-      color = new THREE.Color();
-      
-      if (grainHeight === 0) {
-        // Height 0: Deep blue - the foundation
-        color.setHex(0x1a237e); // Deep indigo blue
-      } else if (grainHeight === 1) {
-        // Height 1: Green
-        color.setHex(0x4caf50); // Green
-      } else if (grainHeight === 2) {
-        // Height 2: Purple
-        color.setHex(0x9c27b0); // Purple
-      } else if (grainHeight === 3) {
-        // Height 3: Gold
-        color.setHex(0xffd700); // Gold
-      } else if (grainHeight === 4) {
-        // Height 4: White
-        color.setHex(0xffffff); // White
-      } else {
-        // Heights 5+: Gradient from white to light gray
-        const extraHeight = grainHeight - 4;
-        const maxExtra = 10;
-        const t = Math.min(1, extraHeight / maxExtra);
-        color.lerpColors(new THREE.Color(0xffffff), new THREE.Color(0xe0e0e0), t);
-      }
+      color = sandScratch.setHex(grainColor(grainHeight));
     } else {
       // Standard 3D grid visualization
       // Slice filtering
@@ -280,14 +269,18 @@ export function updatePoints() {
       normX = x / (matrixSize - 1);
       normZ = z / (matrixSize - 1);
       
-      // Standard color calculation for non-sandpile modes
-      color = baseColor.clone().lerp(targetColor, normX);
-      color.offsetHSL(0, 0, normZ * 0.5);
+      if (sandDims === 3) {
+        color = sandScratch.setHex(countColor(count));
+      } else {
+        // Standard color calculation for non-sandpile modes
+        color = baseColor.clone().lerp(targetColor, normX);
+        color.offsetHSL(0, 0, normZ * 0.5);
+      }
     }
     
     const worldPos = new THREE.Vector3(worldX, worldY, worldZ);
 
-    activeCells.push([x, y, z]);
+    activeCells.push([x, y, z, count]);
 
     state.simulationModel.positions[3 * i]     = worldX;
     state.simulationModel.positions[3 * i + 1] = worldY;
@@ -305,7 +298,7 @@ export function updatePoints() {
   geometry.attributes.color.needsUpdate = true;
 
   // Update wireframe cells if enabled
-  updateWireframeCells(activeCells, matrixSize, matrixDepth);
+  updateWireframeCells(activeCells, matrixSize, matrixDepth, sandDims);
 
   // Display generation number (if stored in grid) or frame number
   const genDisplay = grid.generation !== undefined ? grid.generation : gen;
@@ -318,7 +311,7 @@ export function updatePoints() {
   }
 }
 
-function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
+function updateWireframeCells(activeCells, matrixSize, matrixDepth, sandDims = 0) {
   const wireframeCellsGroup = state.simulationModel.wireframeCellsGroup;
   if (!wireframeCellsGroup) return;
 
@@ -339,10 +332,10 @@ function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
   const spanZ = matrixDepth > 1 ? matrixDepth - 1 : 0;
   const halfSpanZ = spanZ / 2;
   
-  const isSandpile = state.useSandpile;
+  const isSandpile = sandDims === 2;
   
   // Create wireframe boxes for each active cell
-  for (const [x, y, z] of activeCells) {
+  for (const [x, y, z, count] of activeCells) {
     let worldX, worldY, worldZ;
     let normX, normZ;
     let color;
@@ -361,32 +354,7 @@ function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
       
       normX = x / (matrixSize - 1);
       
-      // Coherent color scheme for first 4 layers (heights 0-3) for wireframe
-      // These are the most common since threshold is 4
-      color = new THREE.Color();
-      
-      if (grainHeight === 0) {
-        // Height 0: Deep blue - the foundation
-        color.setHex(0x1a237e); // Deep indigo blue
-      } else if (grainHeight === 1) {
-        // Height 1: Green
-        color.setHex(0x4caf50); // Green
-      } else if (grainHeight === 2) {
-        // Height 2: Purple
-        color.setHex(0x9c27b0); // Purple
-      } else if (grainHeight === 3) {
-        // Height 3: Gold
-        color.setHex(0xffd700); // Gold
-      } else if (grainHeight === 4) {
-        // Height 4: White
-        color.setHex(0xffffff); // White
-      } else {
-        // Heights 5+: Gradient from white to light gray
-        const extraHeight = grainHeight - 4;
-        const maxExtra = 10;
-        const t = Math.min(1, extraHeight / maxExtra);
-        color.lerpColors(new THREE.Color(0xffffff), new THREE.Color(0xe0e0e0), t);
-      }
+      color = new THREE.Color(grainColor(grainHeight));
     } else {
       // Standard 3D grid visualization
       worldX = x - halfSpanXY;
@@ -403,9 +371,13 @@ function updateWireframeCells(activeCells, matrixSize, matrixDepth) {
       normX = x / (matrixSize - 1);
       normZ = z / (matrixSize - 1);
       
-      // Standard color calculation for non-sandpile modes
-      color = baseColor.clone().lerp(targetColor, normX);
-      color.offsetHSL(0, 0, normZ * 0.5);
+      if (sandDims === 3) {
+        color = new THREE.Color(countColor(count));
+      } else {
+        // Standard color calculation for non-sandpile modes
+        color = baseColor.clone().lerp(targetColor, normX);
+        color.offsetHSL(0, 0, normZ * 0.5);
+      }
     }
     
     // Create a new box geometry for each cell (EdgesGeometry needs its own geometry)

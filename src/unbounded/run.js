@@ -221,15 +221,22 @@ export class Run {
     this.runningSince = null;
     this.generationMs = 0;
 
+    // One reading of the clock starts the run: its deadline and its running time both count from
+    // it, so a timed run that ends at its deadline has run at least its seconds (#223)
     const now = this.now();
     this.window = { at: now, generation: from, runningMs: 0 };
     this.lastStatsAt = -Infinity;
     if (timed) {
       this.deadline = now + run.seconds * 1000;
-      this.veto = () => (this.now() >= this.deadline ? 'deadline' : null);
+      // The reading a generation was checked at is when it was completed, so a generation kept
+      // was completed before the deadline (generationMs)
+      this.veto = () => {
+        this.checkedAt = this.now();
+        return this.checkedAt >= this.deadline ? 'deadline' : null;
+      };
     }
     this.setRate(timed ? null : run.rate ?? null);
-    this.setState(!timed && run.paused ? 'paused' : 'running');
+    this.setState(!timed && run.paused ? 'paused' : 'running', undefined, now);
   }
 
   // ---- The loop ----
@@ -275,7 +282,9 @@ export class Run {
       this.end(reason);
       return true;
     }
-    if (this.state === 'running') this.generationMs = this.runningMs + this.now() - this.runningSince;
+    if (this.state === 'running') {
+      this.generationMs = this.runningMs + (this.veto ? this.checkedAt : this.now()) - this.runningSince;
+    }
     if (this.replay) this.keep();
     const live = this.world.liveCells;
     if (live > this.livePeak) this.livePeak = live;
@@ -458,8 +467,8 @@ export class Run {
 
   // ---- State ----
 
-  setState(state, reason) {
-    const now = this.now();
+  /** @param {number} [now] - the clock's reading, if the caller has just taken one */
+  setState(state, reason, now = this.now()) {
     if (this.state === 'running') this.runningMs += now - this.runningSince;
     this.state = state;
     this.ticket++;

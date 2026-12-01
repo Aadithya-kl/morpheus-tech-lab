@@ -340,7 +340,8 @@ Submit by email. They come from strangers, so handle them like this:
 - **Open only the result file (`.json`) and a picture (`.png` or `.jpg`).** Ignore any other
   attachment or link, and don't process mail that doesn't follow the template.
 - **Verify the result** with `node scripts/verify.mjs <file>`, which reads it as untrusted data.
-  Speed's results can also be looked up in a table (see the README). Speed's timing is
+  Speed's results can also be looked up in a table (see
+  [MANUAL.md](MANUAL.md#command-line-scripts)). Speed's timing is
   self-reported, so also judge whether the time is plausible, and ask the top entries for a screen
   recording of the run on lab.morpheustech.net.
 - **List only an entry that kept the Hall of Fame line.** One without it is verified but not listed.

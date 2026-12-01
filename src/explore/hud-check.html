@@ -449,13 +449,34 @@
       press('hud-change-mode');
       el('mode-popover-list').querySelector('[data-mode="rule30"]').click();
       submit('mode-popover');
+      await sleep(2000);
+      ok(doc.body.dataset.mode === 'rule30' && doc.body.classList.contains('mode-flat') && visible('glass-info-flat') && !visible('glass-info-sim'), 'Rule 30 opens on the flat view (#215): a Board box, no Grid');
+      ok(text('flat-board-rule') === 'Rule 30' && text('flat-board-seed') === 'One cell' && !visible('flat-paint-open') && visible('flat-seed-help'), 'Rule 30 (1D) from one cell, with no Paint: its top row takes clicks');
+      press('flat-change-board');
+      ok(isOpen('flat-board-popover') && fits('flat-board-popover') && visible('flat-rule30-3d') && !visible('flat-rule') && !visible('flat-view-row'), 'Its Board popover has 3D and no rule; the view waits for 3D');
+      ok(text('flat-height-label') === 'Rows shown' && el('flat-width').value === '1024', "In 1D the height is the rows shown");
+      {
+        // Apply and Cancel must be on screen and take a pointer: hiding Paint once hid them too
+        const apply = el('flat-board-popover').querySelector('[type="submit"]').getBoundingClientRect();
+        const at = doc.elementFromPoint(apply.x + apply.width / 2, apply.y + apply.height / 2);
+        ok(apply.width > 0 && at?.type === 'submit' && visible('flat-board-popover') && !!el('flat-board-popover').querySelector('[data-cancel]').getClientRects().length, 'Its Apply and Cancel show, and Apply takes a click');
+      }
+      check('flat-rule30-3d', true);
+      ok(visible('flat-view-row') && el('flat-view-flat').checked && el('flat-width').value === '512' && text('flat-height-label') === 'Height', "3D on brings the 2D variant's own board, flat or stacked in 3D");
+      check('flat-view-stacked', true);
+      ok(el('flat-width').disabled, "The stacked view doesn't take the flat board's fields");
+      submit('flat-board-popover');
       await sleep(3000);
-      ok(doc.body.dataset.mode === 'rule30' && !visible('glass-info-simulation') && visible('glass-info-sim'), 'Rule 30 has no Simulation box, only its Grid');
+      ok(doc.body.dataset.mode === 'rule30Stack' && !doc.body.classList.contains('mode-flat') && visible('glass-info-sim') && !visible('glass-info-simulation'), 'Stacked in 3D is the precomputed run, with its Grid box');
+      ok(text('hud-mode-name') === 'Rule 30' && text('hud-mode-kind') === 'Stacked in 3D', "The panel's title says so");
       press('grid-change');
-      ok(!visible('sim-size') && visible('rule30-3d'), "Rule 30's grid sets generations and 3D; its size follows them");
-      escape();
+      ok(!visible('sim-size') && visible('rule30-flat'), "Its grid sets generations, whose size follows them, and can go back to the flat view");
+      check('rule30-flat', true);
+      submit('grid-popover');
+      await sleep(2000);
+      ok(doc.body.dataset.mode === 'rule30' && text('flat-board-rule') === 'Rule 30, 2D variant' && !visible('flat-seed-help'), 'Show it flat instead: back on the flat view, with 3D on');
       el('glass-info-mode').querySelector(':scope > .box-title').click();
-      ok(!visible('glass-info-sim') && visible('hud-mode-name') && !visible('hud-change-mode'), 'Folding the panel folds everything but its title');
+      ok(!visible('glass-info-flat') && visible('hud-mode-name') && !visible('hud-change-mode'), 'Folding the panel folds everything but its title');
       el('glass-info-mode').querySelector(':scope > .box-title').click();
       press('hud-change-mode');
       el('mode-popover-list').querySelector('[data-mode="explore"]').click();

@@ -7,6 +7,120 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-01
+
+A milestone release, given a major version for its new modes: nothing in it breaks a URL, a
+result file or the engine's public API.
+
+### Added
+- Game of Life 2D, a new mode in the Mode popover, on a flat board you pan and zoom rather than
+  turn in 3D (#211, the first piece of #210). The board is drawn in one pass, with WebGPU where
+  the browser has it and WebGL2 otherwise, so a frame costs the same however many cells are
+  alive; the GPU toggle picks which. Drag pans, the wheel or a pinch zooms about the pointer, and
+  Fit (or F, or a double-click) shows the whole board clear of the HUD and the control bar. Cells
+  stay sharp as you zoom in, grid lines appear from about 6 pixels a cell, and zoomed out past a
+  cell a pixel, each pixel shows the share of live cells under it.
+- Game of Life 2D runs (#212): a board that wraps around or has walls, up to 8,192 cells a side,
+  under any B/S rule (B3/S23 by default), from a random soup, the R-pentomino, the acorn,
+  Gosper's glider gun or a glider, set from the Board box. It computes on the CPU in a background
+  thread, 32 cells at a time: on one core, about 5,000 generations a second on a 1,024² board
+  and 300 on a 4,096² one. It keeps enough of the run to step and play it backwards, and the Run
+  box's scrub bar goes to any generation it has reached; Restart goes back to generation 0.
+- Painting seeds in Game of Life 2D (#214): Paint…, in the Board box, pauses the run and opens a
+  panel to draw and erase cells, draw lines and rectangles, fill a selection at random or clear
+  it, and stamp a glider, a lightweight spaceship, the R-pentomino or Gosper's glider gun, turned
+  and mirrored, with undo and redo. Patterns go out and come in as RLE, the text format Life
+  programs share: Export saves the board with its rule, Import opens a pattern and its rule, and
+  Ctrl+C and Ctrl+V copy and paste. Use makes the painted board the seed, which Restart and the
+  Board popover keep.
+- Game of Life 2D on the GPU (#213): with the GPU toggle on and WebGPU in the browser, the board
+  computes on the GPU and the view draws straight from what it computed, with nothing coming
+  back to the CPU but a few numbers. On one test machine, flat out: about 42,000 generations a
+  second on a 1,024² board, 6,000 on 4,096² and 1,700 on 8,192², against about 3,600 and 200 on
+  the CPU. Stepping and playing backward work as on the CPU, and the Run box says where the
+  board computes. If the GPU fails or is lost, the run carries on on the CPU.
+
+- Wireworld 3D, a new mode in the Mode popover (#235, the first piece of #220): Wireworld, the
+  cellular automaton for digital circuits, in a box of cells. A wire becomes an electron's head
+  when 1 or 2 of its 26 neighbours are heads, so a 2D circuit runs unchanged in any layer, and in
+  3D a wire crosses another by rising two layers over it. It opens on Crossing, two clocks whose
+  wires cross, drawn with bright electrons, orange tails and copper wire; the 2D view shows one
+  layer at a time. It runs in a background thread, plays and steps backwards, and its Run box's
+  scrub bar goes to any generation it has reached.
+- Wireworld 3D's circuit editor (#236, the second piece of #220): Edit…, in the Circuit box,
+  pauses the run and opens the circuit in 3D. Paint wire, electron heads and tails, or empty
+  cells, a cell, line, plane, box or the whole box at a time; work one plane at a time, stepping
+  up and down, with the rest of the box shown, faded or hidden; resize the box, undo and redo,
+  and open and save circuit files (`.w3d`, plain text). Use runs it as Your circuit.
+- Wireworld 3D's gallery (#237, the third piece of #220): a computer's parts, each in the Circuit
+  popover and driven by clocks that play every case of its inputs: Clock, Diode, OR, XOR,
+  AND-NOT, AND, Half adder, Full adder and Memory cell. The gates were found for the lab by
+  searching small shapes, and hold their truth tables with a pulse every 6 generations; the
+  adders cross wires by lifting one over the other.
+- Wireworld 3D's Rule 30 machine (#238, the fourth piece of #220): sixty-one of Rule 30's
+  cells, each an OR and an XOR, whose states go round loops of wire, one lap a generation, checked
+  against the lab's own Rule 30; their states run through meanders on the floor that draw Rule
+  30's triangle, its first 30 generations, seed and all, which the view opens on from above. `node scripts/wireworld.mjs` builds circuits as files, builds the machine with
+  other cells or seeds, and reruns the search the parts were found by.
+- A cell of Wireworld 3D's Game of Life computer (#244, the first piece of #239): Life's rule,
+  B3/S23, worked out from a cell's 8 neighbours and itself by adders and gates, 39 of the
+  gallery's parts, checked on all 512 cases of its inputs. Its parts sit in three bands of layers
+  so that a board of them can lie close; the computer itself comes with its board (#245). The
+  circuit builder now finds wires by search, round, over or under what is in their way.
+- Wireworld 3D's Game of Life computer (#245, the last piece of #239), in the Circuit popover:
+  Game of Life on an 8 × 8 board that wraps at its edges, worked out by 64 of those cells, each
+  state a stream of pulses round a loop of wire, one lap of 1,782 generations a generation of
+  Life, checked against the lab's own Game of Life. A screen of lamps in front of the machine,
+  which the view opens on, shows the board. It starts from a glider, a blinker or a B-heptomino,
+  and `node scripts/wireworld.mjs life` builds it from any pattern of up to 8 × 8 cells in RLE.
+  In a browser it runs at about 4,000 generations a second, two or three of Life.
+
+### Changed
+- The README is shorter and says what the lab is for: a platform for the community to explore
+  and research cellular automata. Its Rules section shows each outcome in 2D and in 3D, with
+  pictures from the guide, and its Process is a flow chart
+  of how the lab was built, with pictures from each stage beside it. Its Status lists
+  each mode in a line, and Run Locally only the basics; the full detail of every mode,
+  setting, limit and command-line script moved to `MANUAL.md`, with a state transition table
+  that holds for any rule.
+- Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
+  the board, which scrolls once it is full, without end: it keeps only the rows shown, where the
+  3D view held a whole cube for every generation (about 0.95 GB at 100 generations). Click a cell
+  in the top row, while it is generation 0, to switch it in the seed. With 3D on, the lab's 2D
+  variant shows flat, the current layer, and the stacked 3D view stays an option, from the Board
+  box. Both step and play backward, scrub and restart as Game of Life 2D does, and compute on the
+  CPU in a background thread: Rule 30 (1D) at over a million generations a second flat out.
+  Rule 30 no longer has memory advice or a generations setting, except in the stacked view.
+- Abelian Sandpile's edge is open (#228, the first piece of #219): a grain toppled past it falls
+  off, as the Abelian sandpile is defined, so every pile settles and the classic pictures can be
+  made: 10,000 grains of initial sand show the famous fractal at generation 0. Before, grains
+  wrapped round to the far side, or stayed in the edge cell. Initial Sand goes up to 100,000, a
+  run drops at most 100,000 grains in all, and **Grains per generation** sets how many each
+  generation drops. The suggested size now follows the grains, wide enough that none fall off.
+  The Grid box shows the grains per generation and the edge.
+- Abelian Sandpile in 3D (#229, the second piece of #219): with **3D** on in the Grid popover,
+  grains fill the cube, a cell holding 6 topples onto its 6 face neighbours, and the pile grows
+  as a solid ball with faceted, symmetric patterns, 100 grains a generation to start with. Each
+  cell is coloured by how many grains it holds, 1 to 5, and white when it is about to topple;
+  slicing shows the inside. A 3D run drops up to 1,000,000 grains, which settle in a few seconds.
+  2D and 3D each keep their own settings.
+- Abelian Sandpile on the GPU (#230, the last piece of #219): with the GPU toggle on and WebGPU in
+  the browser, a large initial sand settles on the GPU, about ten times as fast, to exactly the
+  same pile: 1,000,000 grains in 3D in about a third of a second, and 100,000 flat. Each
+  generation's drop still settles on the CPU, which settles a small avalanche faster than one
+  pass over the whole grid. If the GPU fails, the pile settles on the CPU.
+- `RELEASING.md`: a maintainer may give a milestone release a major version with no break, as
+  for this one.
+
+### Fixed
+- Abelian Sandpile no longer loses grains: a cell held at most 255, and grains past that were
+  dropped without a word. It no longer saves frames that repeat the one before (the playback
+  stuttered on them), or a whole cube for every frame of a pile one layer deep: the default run
+  of 1,000 generations now keeps about 3 MB of frames, where it kept about 280 MB (#228).
+- A timed run, Speed's, takes its deadline and its running time from the same reading of the
+  clock, so its elapsed time, in the result file too, is always at least its seconds. It could
+  end a fraction of a millisecond short, and a test failed now and then on it (#223).
+
 ## [1.10.1] — 2026-11-27
 
 ### Fixed

@@ -6,6 +6,9 @@ import { isEditorOpen, editorFrame } from './explore/editor.js';
 import { isContests, contestsFrame, watchSpeed } from './contests/contests.js';
 import { isGuideOpen } from './guide/guide.js';
 import { isAtlasOpen } from './atlas/atlas.js';
+import { isFlat, flatFrame, setFlatSpeed } from './flat/flat.js';
+import { isWireworld, wireworldFrame, setWireSpeed } from './wireworld/wireworld.js';
+import { isWireEditorOpen, wireEditorFrame } from './wireworld/editor.js';
 
 let lastFrameTime = 0;
 let lastUpdateTime = 0;
@@ -84,6 +87,8 @@ if (speedControl) {
     simSpeed = parseFloat(e.target.value);
     // Explore asks its Worker for that many generations per second instead
     if (isExplore()) setSpeed(e.target.value);
+    else if (isFlat()) setFlatSpeed(e.target.value); // Game of Life 2D's Worker, as Explore's
+    else if (isWireworld()) setWireSpeed(e.target.value); // Wireworld 3D's Worker, as the flat modes'
     else if (isContests()) watchSpeed(e.target.value); // Watch's rate, as Explore's; else nothing runs
     else updateSpeedDisplay();
   });
@@ -157,6 +162,11 @@ export function animate(currentTime) {
       editorFrame();
       return;
     }
+    // So does Wireworld 3D's circuit editor (#236); the run waits, paused, behind it
+    if (isWireEditorOpen()) {
+      wireEditorFrame();
+      return;
+    }
 
     // The Contests mode draws nothing in 3D, so a run has the machine to itself; only its
     // panel's countdown moves
@@ -171,6 +181,13 @@ export function animate(currentTime) {
       return;
     }
 
+    // A flat mode draws on its own canvas over the 3D view, only when something changed; the 3D
+    // view waits behind it, drawing nothing (src/flat/, #210)
+    if (isFlat()) {
+      flatFrame(currentTime);
+      return;
+    }
+
     // === Simulation Timing ===
     if (!lastUpdateTime) lastUpdateTime = currentTime;
     const elapsedSim = currentTime - lastUpdateTime;
@@ -178,6 +195,9 @@ export function animate(currentTime) {
     if (isExplore()) {
       // Explore streams generations from its Worker: draw the latest, and follow the pattern
       exploreFrame(currentTime);
+    } else if (isWireworld()) {
+      // Wireworld 3D's Worker posts frames: the latest recolours the circuit (#220)
+      wireworldFrame();
     } else if (elapsedSim >= baseInterval / simSpeed) {
       lastUpdateTime = currentTime;
 

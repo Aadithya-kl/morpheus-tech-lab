@@ -26,6 +26,11 @@ local storage: whether GPU compute is on.
  │   time.animate() ──► simulationModel.updatePoints() ──► Three.js Points      │
  │                                     space.js: scene, camera, OrbitControls   │
  │   └ in the unbounded mode: explore.exploreFrame() ──► explore/view.js        │
+ │   └ in a flat mode: flat.flatFrame() ──► flat/view.js, on its own canvas:    │
+ │     WebGPU (shaders/flatView.wgsl) or WebGL2, the board's words as they are; │
+ │     the run: flat/run.worker (loop, history, life), its frames back; on the  │
+ │     GPU, the loop on the page, flat/gpuEngine.js (shaders/life2d.wgsl);      │
+ │     Paint: flat/painter.js over the view (paint.js, rle.js); Use: new run    │
  │                                                                              │
  │ main.js opens Game of Life 3D (unbounded): hud.startFromSetup() ─►           │
  │   startExplore() ── unbounded/                                               │
@@ -62,13 +67,147 @@ It is computed in full before playback.
 | Mode | Space | Evolve step |
 |---|---|---|
 | Game of Life 3D (bounded) | `size³`, 26 neighbours | `convolve3D()`: birth 9–10, survival 5–15 by default; separate corner, edge and face rules when wrapping is off |
-| Rule 30 | 1D or 2D, depth 1 | `evolveRule30()`, `evolveRule30_2D()` |
+| Rule 30's stacked 3D view (`rule30Stack`) | the 2D variant, a layer a generation | `evolveRule30_2D()`; `evolveRule30()` (1D) is no longer reached: Rule 30 (1D) is drawn flat (#215) |
 | Sine wave | `size³` | `generateSineWaveGrid()`: an analytic field per generation, no state carried |
-| Abelian sandpile | `size²` at `z = 0` | `evolveSandpile()`: one grain is added at the centre each generation, and cells topple above 4 |
+| Abelian sandpile | `size²`, 4 neighbours, or with 3D on (#229) `size³`, 6 face neighbours; an open edge | `runSandpile()` (`src/sandpile/`, #219): the initial sand settles at generation 0; each generation drops its grains at the centre, and cells holding as many grains as they have neighbours (4 flat, 6 in 3D) topple, each giving a grain to each neighbour; grains past the edge fall off. A frame is saved after a drop only when it sets off an avalanche, then the settled pile, one byte a cell |
 
-Game of Life 3D (bounded) and both Rule 30 modes also run on the GPU (`src/gpu/engine.js` and the
-WGSL in `src/shaders/`), with one compute dispatch per generation. The GPU gives exactly the
+Game of Life 3D (bounded) and Rule 30's stacked view also run on the GPU (`src/gpu/engine.js` and the
+WGSL in `src/shaders/`), with one compute dispatch per generation; so does Game of Life 2D
+(`src/flat/gpuEngine.js`, `life2d.wgsl`, #213). The sandpile settles a large initial sand on the
+GPU (`src/gpu/sandpile.js`, `sandpile.wgsl`, #230), in parallel passes until no cell is left to
+topple, and its generations' drops on the CPU. The GPU gives exactly the
 CPU's grids; the CPU functions above are the reference.
+
+**Flat board** (`src/flat/board.js`, shown by Game of Life 2D, #210): a `width × height` board
+of cells, bit-packed 32 to a `Uint32` word, row after row, with y down as in an image. Cell
+(x, y) is bit `x & 31` of word `y * stride + (x >> 5)`; a row's unused high bits stay 0. The flat
+view draws these words as they are, so a board is uploaded, not converted, and the engine steps
+the same layout.
+
+**Flat run** (`src/flat/`, #212): Game of Life 2D's run, on the CPU in a Web Worker (`run.worker.js`,
+`loop.js`). `LifeStepper` (`life.js`) makes the next generation 32 cells at a time: each row's
+west and east neighbours are the row's words shifted, and a tree of bitwise adders sums the
+eight neighbour rows into four bit-planes of each cell's count, which the rule reads. The board
+wraps around or has walls. `ReferenceLife` (`reference.js`), one byte a cell, is what the tests
+check it against. `FlatRun` (`history.js`) goes backward: it keeps generation 0, a keyframe every
+K generations under a byte budget (thinning as K doubles, as `unbounded/keyframes.js` does), and
+the latest generations it passed through; a generation in neither is rebuilt forward from the
+keyframe before it. The page sends play, pause, step, seek and rate, and draws the latest frame
+the Worker posts, at most about 60 a second. On the GPU (#213), `FlatRun`'s engine is
+`gpuEngine.js`, `shaders/life2d.wgsl` steps the board, and the loop runs on the page (below).
+
+**Rule 30 on the flat view** (`src/flat/`, #215): Rule 30 is a flat mode, with its settings in
+`state.rule30` (`rule30Setup.js`): 1D, or with 3D on the lab's 2D variant, each with its own board
+and seed. `rule30.js` steps whole words: `rule30Row()` makes a row as left XOR (centre OR right),
+and `Rule30Stepper2D` steps the 2D variant (each row's Rule 30 result, XOR the rows' above and
+below), checked against `ReferenceRule30` (`reference.js`). The 2D variant runs as Game of Life
+2D does, a `FlatRun` over a `CpuEngine` with that stepper. Rule 30 (1D) runs as a `LineRun`
+(`line.js`): the board the view draws is a window of the latest `height` rows, which fills from
+the top and then scrolls up a row a generation, without end. It keeps only row keyframes, every K
+rows under a byte budget; a step back brings the row before the window's top back in, made
+forward from a keyframe, and a jump builds the window again from its top row. The loop picks the
+run by the start message's `automaton` (`makeFlatRun()`). While the window's top row is
+generation 0, the view's seed-row tool (`painting: false`) takes clicks there: each switches a
+seed cell, and the run starts again and goes to the generation it was at. Rule 30 computes on the
+CPU only; the GPU toggle picks the view's backend. Its stacked 3D view is the precomputed mode
+`rule30Stack`, the 2D variant as `generateSimulation()` ran it before, opened from the Board
+popover; its Grid popover goes back to the flat view.
+
+**Painting** (`src/flat/`, #214): Paint, in the Board box, pauses the run and opens the paint
+panel (`painter.js`) on the board shown. `PaintModel` (`paint.js`) holds a copy of the board and
+its history: draw and erase, lines, rectangles, filling a selection at random or clearing it, and
+stamps turned and flipped. Each change keeps only the words it touched, before and after, so
+undo costs bytes in proportion to what changed, not a board a step. While the panel is open the
+view hands one pointer's drag to the panel's tool (`FlatView.setTool()`), and a 2D canvas over
+the board shows what a drag would do. Use makes the painted board the seed (`patternSeed()`, in
+`state.flat`), and starts a new run from it in a fresh Worker, in the same view. Patterns come in
+and go out as RLE (`rle.js`), the text format Life programs share, and through the clipboard.
+
+**Wireworld 3D** (`src/wireworld/`, #220): circuits in a box of `width × height × depth` cells,
+y up, with walls. Wireworld's four states are empty, wire, electron head and electron tail; a
+head becomes a tail, a tail wire, and a wire a head when 1 or 2 of its 26 neighbours are heads.
+In one layer those 26 are 2D Wireworld's 8, so a 2D circuit runs unchanged in any layer, and a
+wire crosses another by rising two layers over it. An empty cell never changes, so a `Circuit`
+(`circuit.js`) keeps only the conductors, sorted by their place in the box, with each one's
+conducting neighbours, and `WireStepper` counts the heads' neighbours only: a step costs what the
+electrons do. A generation is the conductors' states, a byte each; the run is a `FlatRun` over a
+`WireEngine` (`engine.js`) in the flat modes' Worker loop, so it goes backward from keyframes
+as Game of Life 2D does. The view (`view.js`) places a point per conductor once and recolours
+them each frame. `reference.js` steps every cell of the box, and a separate 2D Wireworld, for the
+tests. Circuits are drawn in code with a `Sketch` (`sketch.js`); the built-in ones are in
+`examples.js`.
+
+**Parts, the builder and the gallery** (`src/wireworld/`, #237): the lab's circuits carry a
+pulse at most every 6 generations, each pulse a slot. The parts (`parts.js`), a diode, OR, XOR
+and AND-NOT, were found for the lab by searching every way of filling a few cells between wires,
+keeping those that hold their truth table slot for slot at that period over random inputs and
+never send a pulse back up an input; AND is two AND-NOTs, a half adder an XOR and an AND, a full
+adder two half adders and an OR, a memory cell a loop through an OR (set) and an AND-NOT (reset).
+A part's latency equals its width, and a wire drawn forward carries a pulse one cell along x a
+generation, so a signal's lag, its generation less its x, holds along it; the builder
+(`builder.js`) times a circuit by lags: it adds lag with steps along z between diagonals, lifts a
+wire two layers to pass over another, forks a wire, and refuses a wire that touches anything else.
+Where wires are many, it finds a forward wire by search (`findWire()`): column by column, each
+step one cell along x and at most a row and a layer aside, every cell clear of all but its own
+neighbours, so it keeps its lag and goes round, over or under what is already drawn.
+A clock is a ring that plays a pattern of slots from its tap; its electrons are placed by
+simulating the ring. The gallery (`gallery.js`) drives each part with clocks, and the tests check
+what reaches its output against its truth table.
+
+**The Rule 30 machine** (`src/wireworld/rule30machine.js`, #238): Rule 30's cells, 16 rows apart,
+each an OR (centre, right) and an XOR (left). A cell's state is a stream, a pulse in every slot or
+none, going round a loop: from the XOR's output back west five layers up, down, through an OR
+that lets a seed in, and on to the cell's own OR and its neighbours' inputs, the branch to one
+side lifted over the other's. Every branch runs forward, so a cell's three inputs arrive with one
+lag; every loop takes the same time, a whole number of slots, so one lap is one generation for
+every slot at once. A cell that starts at 1 has a magazine, a straight wire with a pulse a slot,
+which empties into its loop in the first lap. A wire forks two ways at a cell, never three: the
+cell after a three-way fork sees three heads, and stays quiet. Each cell's state, just past the seed's
+OR, also climbs four layers, runs east over the machine and comes down into a meander on the
+floor, about as long, a generation, as it is wide, a cell: its lit blocks draw Rule 30's triangle,
+from the seed on. The machine hands the view a camera (`frameCamera()`'s framing): straight down
+on the meanders, the seed's generation at the top. `scripts/wireworld.mjs`
+builds circuits on the command line and reruns the parts' search (`search.js`).
+
+**A Game of Life cell** (`src/wireworld/lifeCell.js`, #244, a piece of the Game of Life computer,
+#239): B3/S23 from 9 inputs, a cell's 8 neighbours and itself. Three full adders and a half adder
+count the neighbours; a full adder adds the sums, giving the count's bit c1; a full adder and a
+half adder add the carries, giving c2, and an OR their carries, c4. The next state is
+(c2 AND NOT c4) AND (c1 OR self), a count of 8 reading as 0. A carry leaves its adder 4
+generations behind its sum, so c2 is held back 6 to meet AND-NOT, and c1 OR self 8 to meet AND:
+the next state leaves 12 generations after its inputs' lag. The parts are stacked in bands of
+layers, 4 apart, not spread over rows, so that a board of cells can sit close in rows and layers:
+a cell is 27 rows by 11 layers, its 9 entries on one column of its west face.
+
+**The Game of Life computer** (`src/wireworld/lifeComputer.js`, #245): 64 cells on an 8 × 8 board
+that wraps, columns along z and rows along y, 34 rows and 14 layers apart. As in the Rule 30
+machine, a cell's state is a stream round a loop, a pulse every slot while it lives: out of its
+logic at the east end, back west in a channel two layers above it, round, and east again as its
+trunk, which forks to the 9 cells that read it. Every link runs forward, so a cell's 9 inputs
+arrive level whatever their lengths, and every loop is the same, a whole number of slots (1,782
+generations): a lap is a generation of Life. The links go through stages, each in its own stretch
+of x, so that wires that move only ever move side by side: a comb gives each kind of link its own
+row; in stage z each drops to a layer for which way it moves along z, and moves a column of blocks,
+or the board's width the other way to wrap; in stage y it moves a row of blocks along its own row;
+then it turns to its entry. Two diagonals side by side two rows apart touch, so the last turns are
+staggered. The seed is every slot's: the circuit is built empty, run for a lap with a pulse a slot
+put into each live cell's loop, and the board as it then stands is generation 0. Each cell's state
+also runs east into a lamp, two zigzags, one behind the other, on a screen in the x-y plane, 14
+cells a lamp each way, which the view frames from in front (`frameCamera()`'s `front`). Its box is
+30 million cells, too big for an array as big as the box, so its circuit finds neighbours with a
+Map; building it takes about 2 seconds, and the gallery builds each seed once a page.
+
+**The circuit editor** (`src/wireworld/`, #236): Edit…, in the Circuit box, pauses the run and
+opens the editor over the 3D view on the generation shown. `WireDesign` (`editorModel.js`) holds
+the box, one byte a cell, and works as the seed editor's model does, for any box and four states:
+a selection (a cell, a line, a plane, a box or all) is painted with the brush. An undo step keeps
+only the cells a change touched, before and after; a resize or an opened file keeps the whole box
+once. The view (`editorView.js`) draws conductors as cubes and the working plane, the one through
+the cursor across the axis, as a lattice of dots; the rest of the box is shown, faded or hidden,
+which shows one plane at a time. A click picks a cube, or the working plane's cell under the
+pointer. Circuits are saved and opened as text (`format.js`), a run length per row and layer, read
+as untrusted data. Use makes the circuit Your circuit, in `state.wireworld`, and runs it from
+generation 0.
 
 **Unbounded world** (`src/unbounded/`, shown by the Game of Life 3D (unbounded) mode): Game of Life 3D without edges.
 Space is divided into chunks of 16³ cells (8³ or 32³ also work), held in a `Map` from chunk
@@ -381,7 +520,7 @@ worley, rule30). Its parameters are in `state.shapeParams`.
 
 **Write path (rebuild).** A control changes `state`, then `initSimulation()`:
 1. `state.reset()`
-2. `generateSimulation()` computes the full history. For Game of Life 3D (bounded) and Rule 30, with
+2. `generateSimulation()` computes the full history. For Game of Life 3D (bounded) and Rule 30's stacked view, with
    GPU compute on and a device ready, `evolveOnGpu()` steps the grid on the GPU and reads the
    generations back in batches; the CPU computes any generations the GPU didn't (all of them
    when it's off or unavailable). If a newer rebuild started meanwhile, this one's result is
@@ -404,6 +543,47 @@ page runs headless. Each animation runs the rule its words describe, and the 3D 
 lab's own unbounded engine, so what the guide shows is what the lab does. Its claims are data,
 with their sources, in `guide/steps.js`, and a test checks that every one is cited.
 
+**The flat view draws on its own canvas, a texture in one pass (#211).** The 3D modes draw a
+point per live cell, rebuilt as the cells change, so a frame costs more as a pattern grows. A
+flat board has no depth to show, so the flat view draws it as one triangle over the canvas,
+whose fragment shader finds the cell under each pixel and reads its bit: a frame costs the same
+whatever the board holds, and the board is uploaded only when it changes, at one bit a cell.
+Zoomed out past a cell a pixel, a pixel averages up to 4 × 4 samples, so sparse cells fade
+rather than flicker away. It draws with WebGPU (`shaders/flatView.wgsl`) when GPU compute is on
+and a device is ready, and with WebGL2 otherwise; the two shaders draw the same picture. A
+canvas keeps the kind of context it first gave, and three.js holds the lab's WebGL context, so
+the flat view makes its own canvas, one per backend, in `#flat-stage` over the 3D view, as the
+guide does. The WebGPU backend is there so that Game of Life 2D's GPU path (#213) can draw from
+the buffer its compute shader writes, with nothing coming back to the CPU to be shown.
+
+**On the GPU, Game of Life 2D's run moves to the page (#213).** The view draws from the buffer
+the compute shader wrote last, so both must be on one GPUDevice, and a device can't be shared
+with a Worker. So the same `FlatLoop` runs on the page, over a `FlatRun` whose engine
+(`gpuEngine.js`) keeps the cells on the GPU. It records GPU work and sends it once a turn, which
+costs the page little, and waits for the GPU to finish before it queues more, with batches sized
+to take about 8 ms of the GPU's time; so frames stay smooth, and the queue never runs far
+ahead. Going backward is `FlatRun`'s, unchanged: the recent generations stay on the GPU in a
+ring buffer, and keyframes come back to the CPU, arriving a little later than they are taken,
+so a rebuild uses the latest that has arrived. The live count is a small reduction shader read
+back a few times a second. The GPU's step is `life.js`'s, word for word, and `compareFlatAll()`
+checks it. Any GPU failure carries the run on on a Worker, from generation 0 to where it was.
+
+**Game of Life 2D steps whole words, and goes back by rebuilding (#212).** Life on a bounded
+board is a dense problem: a soup fills it, so there is nothing to skip, and the work is the same
+for every cell. Packing 32 cells to a word and summing their neighbours with bitwise adders does
+32 at once, in plain JavaScript, about 0.2 ns a cell for B3/S23 on one core. Life can't be run
+backward, and keeping every generation is the `size³ × generations` cost the precomputed modes
+pay; so the run keeps a keyframe every K generations and the latest ones, and rebuilds forward.
+A rebuild keeps the generations it passes, so playing backward costs about one forward step a
+generation. The engine is deterministic, so a rebuilt generation is the same, bit for bit.
+
+**A painted seed starts a new run (#214).** Life can't be run backward, so a board painted at
+generation N has no past: Use makes it generation 0 of a new run, rather than splicing it into
+the old one, and the run's history stays the simple thing #212 made it. The pattern is kept in the
+settings, cropped to its live cells, so Restart and the Board popover come back to it. Export
+writes the whole board, its empty margins included, so Import puts every cell back where it was;
+RLE files come from strangers, so `readRle()` checks every count and size before it makes a board.
+
 **The Atlas's numbers are computed, not typed (#186).** Every count the paper prints comes from
 `atlas/counts.js` as the paper loads, so its words and its numbers can't drift apart, and the
 tests check counts.js three ways: by brute force where the space is small, against Packard and
@@ -422,7 +602,7 @@ proved too slow on the CPU. Game of Life 3D (bounded) and Rule 30 now also run a
 shaders, using only the browser's WebGPU API, and must give exactly the CPU's generations
 (`src/gpu/compare.js` checks this). The CPU path stays: it is the fallback when WebGPU, an
 adapter or a device is missing or fails, and the definition of what each mode does. With the
-GPU, memory and rendering, not the step, set the size limit (README §4).
+GPU, memory and rendering, not the step, set the size limit (MANUAL.md, Limits).
 
 **Caps become advice (#123).** The precomputed modes once capped size at 200 and generations at
 100, chosen for the weakest machines. The caps held back visitors with strong ones, and still

@@ -1,10 +1,10 @@
 import { state } from "./state.js";
 import { initSimulation, updatePoints, memoryNote } from "./simulationModel.js";
 import * as THREE from 'three';
-import { initComputeControl, updateComputeControl } from "./gpu/computeControl.js";
+import { initComputeControl, updateComputeControl, onFlatComputeChange } from "./gpu/computeControl.js";
 import { isExplore, stopExplore, togglePlay, stepOnce, restart, exploreViewChanged, toggleSave, confirmSave, closeSave } from "./explore/explore.js";
 import { initHud, startFromSetup, openSeedEditor } from "./explore/hud.js";
-import { initSettingsHud, openModePopover, MODES } from "./hudSettings.js";
+import { initSettingsHud, openModePopover, openStackedRule30, MODES } from "./hudSettings.js";
 import { contestArena, entrySetup } from "./explore/setup.js";
 import { SeedError } from "./explore/seed.js";
 import { isContests, startContests, stopContests, isWatching, closeWatch, watchTogglePlay, watchStep, watchViewChanged } from "./contests/contests.js";
@@ -14,6 +14,8 @@ import { PRIVACY_POLICY } from "./contests/submit.js";
 import { initGuide, isGuideOpen, closeGuide } from "./guide/guide.js";
 import { initAtlas, openAtlas } from "./atlas/atlas.js";
 import { holdWidth, countWidth } from "./readouts.js";
+import { isFlat, isFlatMode, startFlat, stopFlat, fitFlat, openFlatPaint, flatTogglePlay, flatStep, flatDirectionChanged, flatRestart, setFlatHooks } from "./flat/flat.js";
+import { isWireworld, startWireworld, stopWireworld, wireTogglePlay, wireStep, wireDirectionChanged, wireRestart, wireworldViewChanged } from "./wireworld/wireworld.js";
 
 
 // Helper functions for updating displays (must be outside initControls to be accessible from resetControlsUI)
@@ -36,6 +38,7 @@ function updateStateDisplay() {
 const MODE_TITLES = {
   ...Object.fromEntries(MODES.map(({ id, name, kind }) => [id, [name, kind]])),
   contests: ['Contests', SEASON],
+  rule30Stack: ['Rule 30', 'Stacked in 3D'], // Rule 30's stacked 3D view, from its Board popover (#215)
 };
 
 function updateSimulationModeTitle() {
@@ -121,8 +124,9 @@ export function initControls() {
     // The Atlas button stays clickable above the guide, and takes its place
     beforeOpen: () => isGuideOpen() && closeGuide(() => {}),
   });
-  // GPU compute toggle and indicator
+  // GPU compute toggle and indicator; in a flat mode it picks what draws the board, at once
   initComputeControl();
+  onFlatComputeChange(() => startFlat());
   // Initialize Simulation info displays on first load
   const simSizeOut = document.getElementById('sim-size-value');
   const simGensOut = document.getElementById('sim-generations-value');
@@ -135,6 +139,8 @@ export function initControls() {
     beforeRun: () => {
       stopExplore(); // if Explore was running, its Worker and view go
       stopContests(); // and the Contests panel, with any run
+      stopFlat(); // and the flat view
+      stopWireworld(); // and Wireworld 3D's run and view
       beforeContests = null;
       resetControlsUI();
     },
@@ -145,6 +151,8 @@ export function initControls() {
       beforeContests = null;
       restartExplore();
     },
+    enterFlat,
+    enterWireworld,
     showMode: updateSimulationModeTitle,
   });
   const seedBtn = document.getElementById('seedConfigButton');
@@ -176,6 +184,7 @@ export function initControls() {
     updateViewControlsDisplay();
     updatePoints();
     if (isExplore()) exploreViewChanged();
+    if (isWireworld()) wireworldViewChanged();
     if (isWatching()) watchViewChanged(); // a replay draws with Explore's view
   });
   
@@ -223,6 +232,7 @@ export function initControls() {
     updatePoints();
     updateTriStateVisibility();
     if (isExplore()) exploreViewChanged();
+    if (isWireworld()) wireworldViewChanged();
     if (isWatching()) watchViewChanged(); // a replay draws with Explore's view
   });
 
@@ -234,6 +244,7 @@ export function initControls() {
     updateViewControlsDisplay();
     if (state.viewMode === 'slice') updatePoints();
     if (isExplore()) exploreViewChanged();
+    if (isWireworld()) wireworldViewChanged();
     if (isWatching()) watchViewChanged(); // a replay draws with Explore's view
   });
 
@@ -267,6 +278,8 @@ export function initControls() {
     // setPlaybackDirection(isReversing);
     state.isReversing = isReversing;
     updateArrows();
+    if (isFlat()) flatDirectionChanged(); // a playing run turns round (#212)
+    if (isWireworld()) wireDirectionChanged(); // and in Wireworld 3D (#220)
     
   });
   
@@ -301,6 +314,14 @@ export function initControls() {
   const playPauseButton = document.getElementById("playPauseButton");
   const playPauseIcon = document.getElementById("playPauseIcon");
   playPauseButton.onclick = () => {
+    if (isFlat()) {
+      flatTogglePlay(); // the run answers, and flat.js updates the button
+      return;
+    }
+    if (isWireworld()) {
+      wireTogglePlay(); // the run answers, and wireworld.js updates the button
+      return;
+    }
     if (isContests()) {
       watchTogglePlay(); // a contest's run starts and stops from its panel; Watch plays here
       return;
@@ -319,6 +340,14 @@ export function initControls() {
   // const reverseButton = document.getElementById("reverseButton");
   const stepButton = document.getElementById("stepButton");
   stepButton.addEventListener("click", () => {
+    if (isFlat()) {
+      flatStep(); // in the control bar's direction: back when reversing
+      return;
+    }
+    if (isWireworld()) {
+      wireStep(); // as in the flat modes
+      return;
+    }
     if (isContests()) {
       watchStep();
       return;
@@ -343,10 +372,11 @@ export function initControls() {
     }
   });
 
-  // Explore only: start again from the same seed and rules. initControls() runs again on every
-  // Apply, so these are set as properties, never added: a second listener would run twice
+  // Explore: start again from the same seed and rules; a flat mode goes back to generation 0.
+  // initControls() runs again on every Apply, so these are set as properties, never added: a
+  // second listener would run twice
   const restartButton = document.getElementById("restartButton");
-  if (restartButton) restartButton.onclick = restart;
+  if (restartButton) restartButton.onclick = () => (isFlat() ? flatRestart() : isWireworld() ? wireRestart() : restart());
   // Explore only: the save popover, opened by Save this generation, Save simulation or Save seed.
   // Escape or a click elsewhere closes it (src/explore/popover.js)
   const saveGenerationButton = document.getElementById("explore-save-generation");
@@ -361,6 +391,13 @@ export function initControls() {
   if (saveCancel) saveCancel.onclick = closeSave;
   // Explore only: the gears in the HUD boxes' titles and their popovers, whose Apply restarts the run
   initHud({ restart: restartExplore });
+  // The flat modes only: Fit frames the whole board; Paint opens the paint panel (#214)
+  const flatFit = document.getElementById("flat-fit");
+  if (flatFit) flatFit.onclick = fitFlat;
+  const flatPaint = document.getElementById("flat-paint-open");
+  if (flatPaint) flatPaint.onclick = openFlatPaint;
+  // Rule 30's Board popover can leave the flat view for the stacked 3D view, a precomputed run (#215)
+  setFlatHooks({ stacked: () => openStackedRule30() });
 
   updateStepButtonVisibility();
 
@@ -708,6 +745,8 @@ function enterContests() {
   state.useSandpile = false;
   memoryNote(null); // a refused run's note stays with its mode (#123)
   stopExplore(); // its Worker and view go
+  stopFlat(); // and the flat view
+  stopWireworld(); // and Wireworld 3D's
   resetControlsUI();
   initControls(); // the title and the GPU toggle follow the mode
   startContests({ designInExplore });
@@ -756,6 +795,14 @@ async function leaveContests() {
     restartExplore();
     return;
   }
+  if (isFlatMode(before.mode)) {
+    enterFlat(before.mode);
+    return;
+  }
+  if (before.mode === 'wireworld') {
+    enterWireworld();
+    return;
+  }
   stopContests();
   state.simulationMode = before.mode;
   Object.assign(state, before.flags);
@@ -770,9 +817,46 @@ async function leaveContests() {
  */
 function restartExplore() {
   stopContests();
+  stopFlat();
+  stopWireworld();
   resetControlsUI();
   initControls(); // the title and the GPU toggle follow the mode
   startFromSetup();
+}
+
+/**
+ * Starts a flat mode (src/flat/, #210): from the Mode popover's Apply, or back from Contests. Like
+ * Explore, it never reaches initSimulation().
+ * @param {string} mode - one of FLAT_MODES
+ */
+function enterFlat(mode) {
+  stopExplore();
+  stopContests();
+  stopWireworld();
+  beforeContests = null;
+  memoryNote(null);
+  state.simulationMode = mode;
+  for (const flag of MODE_FLAGS) state[flag] = false;
+  resetControlsUI();
+  initControls(); // the title and the GPU toggle follow the mode
+  startFlat();
+}
+
+/**
+ * Starts Wireworld 3D (src/wireworld/, #220): from the Mode popover's Apply, or back from
+ * Contests. Like Explore and the flat modes, it never reaches initSimulation().
+ */
+function enterWireworld() {
+  stopExplore();
+  stopContests();
+  stopFlat();
+  beforeContests = null;
+  memoryNote(null);
+  state.simulationMode = 'wireworld';
+  for (const flag of MODE_FLAGS) state[flag] = false;
+  resetControlsUI();
+  initControls(); // the title and the GPU toggle follow the mode
+  startWireworld();
 }
 
 function resetControlsUI() {

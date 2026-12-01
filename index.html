@@ -33,6 +33,10 @@
       </div>
     </div>
   </div>
+  <!-- The flat view (src/flat/, #210): its canvas, made by view.js for its backend, over the 3D view -->
+  <div id="flat-stage" class="flat-stage" hidden>
+    <p id="flat-note" class="flat-note" role="status" hidden></p>
+  </div>
   <!-- Loading Overlay -->
   <div id="loading-overlay" class="hidden">
     <div class="loading-panel glass-panel">
@@ -300,10 +304,16 @@
           <div class="info-line"><span class="label">Generations</span><span id="sim-generations-value" class="value">0</span></div>
           <div class="info-line"><span class="label">Size</span><span id="sim-size-value" class="value">0</span></div>
           <div class="info-line grid-line grid-line--gameOfLife"><span class="label">Edge</span><span id="grid-edge-value" class="value">wraps around</span></div>
-          <div class="info-line grid-line grid-line--rule30"><span class="label">3D</span><span id="grid-3d-value" class="value">off</span></div>
+          <div class="info-line grid-line grid-line--rule30Stack"><span class="label">View</span><span class="value">stacked in 3D</span></div>
+          <div class="info-line grid-line grid-line--sandpile"><span class="label">Pile</span><span id="grid-sand-dims-value" class="value">flat (2D)</span></div>
           <div class="info-line grid-line grid-line--sandpile"><span class="label">Initial sand</span><span id="grid-sand-value" class="value">0</span></div>
+          <div class="info-line grid-line grid-line--sandpile"><span class="label">Per generation</span><span id="grid-per-generation-value" class="value">1</span></div>
+          <div class="info-line grid-line grid-line--sandpile"><span class="label">Edge</span><span class="value">sand falls off</span></div>
           <!-- The precomputed modes' grid (src/hudSettings.js, #130); the advice hints are adviceControl.js's -->
           <form id="grid-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the grid" novalidate>
+            <div id="grid-sand-dims-row">
+              <label class="explore-check" for="sandpile-3d"><input type="checkbox" id="sandpile-3d" /> 3D: grains fill the cube, and a cell topples at 6</label>
+            </div>
             <div class="explore-field">
               <label class="explore-field-label" for="sim-generations">Generations</label>
               <button type="button" class="input-range-hint advice-hint" id="sim-generations-range" popovertarget="sim-generations-advice">
@@ -324,18 +334,22 @@
               <p id="grid-size-about" class="explore-popover-text explore-popover-quiet"></p>
             </div>
             <div id="grid-rule30-row">
-              <label class="explore-check" for="rule30-3d"><input type="checkbox" id="rule30-3d" /> 3D mode</label>
+              <label class="explore-check" for="rule30-flat"><input type="checkbox" id="rule30-flat" /> Show it flat instead: the current layer, run without end</label>
               <p id="grid-rule30-about" class="explore-popover-text explore-popover-quiet"></p>
             </div>
             <div id="grid-sand-row">
               <div class="explore-field">
                 <label class="explore-field-label" for="sandpile-initial-sand">Initial sand, at the centre</label>
                 <button type="button" class="input-range-hint advice-hint" id="sandpile-initial-sand-range" popovertarget="sandpile-sand-advice">
-                  <span class="visually-hidden">Initial sand, allowed range </span><span>0 - 255</span><span class="advice-hint-icon" aria-hidden="true">?</span>
+                  <span class="visually-hidden">Initial sand, allowed range </span><span id="sandpile-initial-sand-range-text">0 - 100,000</span><span class="advice-hint-icon" aria-hidden="true">?</span>
                 </button>
                 <div id="sandpile-sand-advice" class="advice-popover" popover role="note" aria-label="Initial sand advice"></div>
               </div>
-              <input type="number" id="sandpile-initial-sand" class="glass-input" min="0" max="255" step="1" />
+              <input type="number" id="sandpile-initial-sand" class="glass-input" min="0" max="100000" step="1" />
+              <div class="explore-field">
+                <label class="explore-field-label" for="sandpile-per-generation">Grains per generation, at the centre</label>
+              </div>
+              <input type="number" id="sandpile-per-generation" class="glass-input" min="1" max="100000" step="1" />
             </div>
             <div id="grid-edge-row" role="radiogroup" aria-label="At the grid's edge">
               <div class="explore-field-label">At the edge</div>
@@ -372,6 +386,112 @@
             <button type="button" class="glass-button explore-small-button" data-cancel>Cancel</button>
           </div>
           </form>
+        </div>
+        <!-- The flat modes only (src/flat/, #210): the board's settings, whose gear starts a new run (flat/hud.js) -->
+        <div id="glass-info-flat" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Board</span><span class="box-title-tools"><button type="button" id="flat-change-board" class="hud-gear" aria-label="Change the board: its size, edge, rule and seed" title="Change the board: its size, edge, rule and seed" aria-haspopup="dialog" aria-expanded="false" aria-controls="flat-board-popover"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14,12.94a7.43,7.43,0,0,0,.05-.94,7.43,7.43,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.64l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.64,2H10.36a.5.5,0,0,0-.5.42L9.48,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.64L4.91,11.06a7.43,7.43,0,0,0-.05.94,7.43,7.43,0,0,0,.05.94L2.8,14.59a.5.5,0,0,0-.12.64l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.28a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.64ZM12,15.5A3.5,3.5,0,1,1,15.5,12,3.5,3.5,0,0,1,12,15.5Z"/></svg></button><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Board box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label" id="flat-board-size-label">Size</span><span id="flat-board-size" class="value">–</span></div>
+          <div class="info-line"><span class="label">Edge</span><span id="flat-board-edge" class="value">–</span></div>
+          <div class="info-line"><span class="label">Rule</span><span id="flat-board-rule" class="value">–</span></div>
+          <div class="info-line"><span class="label">Seed</span><span id="flat-board-seed" class="value">–</span></div>
+          <div id="flat-paint-actions" class="explore-save-actions">
+            <button type="button" id="flat-paint-open" class="glass-button explore-small-button" aria-haspopup="dialog" aria-controls="flat-paint" title="Pause, and paint the board: draw, erase, stamp patterns, import or export RLE">Paint…</button>
+          </div>
+          <p id="flat-seed-help" class="explore-popover-text explore-popover-quiet flat-seed-help" hidden>Click a cell in the top row, while it is generation 0, to switch it in the seed.</p>
+          <form id="flat-board-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the board" novalidate>
+            <!-- Rule 30 only (#215): 1D or the 2D variant, and the 2D variant's view -->
+            <div id="flat-rule30-row">
+              <label class="explore-check" for="flat-rule30-3d"><input type="checkbox" id="flat-rule30-3d" /> 3D: the lab's 2D variant, a layer a generation</label>
+              <div id="flat-view-row" role="radiogroup" aria-label="How the layers are shown">
+                <label class="explore-check" for="flat-view-flat"><input type="radio" name="flat-view" id="flat-view-flat" /> Flat: the current layer, run without end</label>
+                <label class="explore-check" for="flat-view-stacked"><input type="radio" name="flat-view" id="flat-view-stacked" /> Stacked in 3D: every layer, computed before it plays</label>
+              </div>
+              <p id="flat-rule30-about" class="explore-popover-text explore-popover-quiet"></p>
+            </div>
+            <div class="explore-field">
+              <label class="explore-field-label" for="flat-width">Width</label>
+              <span class="explore-field-hint" id="flat-width-hint">3 - 8,192</span>
+            </div>
+            <input type="number" id="flat-width" class="glass-input" min="3" max="8192" step="1" />
+            <div class="explore-field">
+              <label class="explore-field-label" for="flat-height" id="flat-height-label">Height</label>
+              <span class="explore-field-hint" id="flat-height-hint">3 - 8,192</span>
+            </div>
+            <input type="number" id="flat-height" class="glass-input" min="3" max="8192" step="1" />
+            <div role="radiogroup" aria-label="At the board's edge">
+              <label class="explore-check" for="flat-edge-wrap"><input type="radio" name="flat-edge" id="flat-edge-wrap" /> It wraps around</label>
+              <label class="explore-check" for="flat-edge-walls"><input type="radio" name="flat-edge" id="flat-edge-walls" /> Walls: nothing lives beyond them</label>
+            </div>
+            <div id="flat-rule-row">
+              <div class="explore-field">
+                <label class="explore-field-label" for="flat-rule">Rule</label>
+                <span class="explore-field-hint">B3/S23 is Conway's</span>
+              </div>
+              <input type="text" id="flat-rule" class="glass-input" autocomplete="off" spellcheck="false" placeholder="B3/S23" />
+              <p class="explore-popover-text explore-popover-quiet">B, the neighbour counts that bring a dead cell to life; S, the counts that keep a live one alive. Each cell has 8 neighbours.</p>
+            </div>
+            <label class="explore-field" for="flat-seed"><span class="explore-field-label">Seed</span></label>
+            <select id="flat-seed" class="glass-select"></select>
+            <div id="flat-density-row">
+              <div class="explore-field">
+                <label class="explore-field-label" for="flat-density">Density</label>
+                <span class="explore-field-hint">0 - 1</span>
+              </div>
+              <input type="number" id="flat-density" class="glass-input" min="0.01" max="1" step="0.01" />
+            </div>
+            <p id="flat-seed-about" class="explore-popover-text explore-popover-quiet"></p>
+            <p class="explore-error" role="alert" hidden></p>
+            <div class="explore-save-actions">
+              <button type="submit" class="glass-button explore-small-button">Apply</button>
+              <button type="button" class="glass-button explore-small-button" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <!-- The flat modes only: the run, its scrub bar, and the view -->
+        <div id="glass-info-flat-run" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Run</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Run box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Generation</span><span id="flat-generation" class="value">0</span></div>
+          <div class="info-line"><span class="label" id="flat-live-label">Live cells</span><span id="flat-live" class="value">0</span></div>
+          <div class="info-line"><span class="label">Gen/s</span><span id="flat-rate" class="value">0</span></div>
+          <label class="flat-scrub-row" for="flat-scrub"><span class="label">Go to</span><input type="range" id="flat-scrub" class="glass-slider" min="0" max="0" step="1" value="0" /><span class="flat-scrub-reached"><span id="flat-scrub-reached">0</span> reached</span></label>
+          <div class="info-line"><span class="label">Zoom</span><span id="flat-board-zoom" class="value">–</span></div>
+          <div class="info-line"><span class="label">Drawn with</span><span id="flat-board-drawn" class="value">–</span></div>
+          <div class="info-line"><span class="label">Computed on</span><span id="flat-computed" class="value">–</span></div>
+          <p class="explore-popover-text explore-popover-quiet flat-help">Drag to pan, scroll or pinch to zoom. With the board focused, arrow keys pan, + and − zoom, and F fits it.</p>
+          <div class="explore-save-actions">
+            <button type="button" id="flat-fit" class="glass-button explore-small-button" title="Show the whole board (F, or a double-click)">Fit</button>
+          </div>
+        </div>
+        <!-- Wireworld 3D only (src/wireworld/, #220): the circuit, whose gear picks another (wireworld/hud.js) -->
+        <div id="glass-info-wire" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Circuit</span><span class="box-title-tools"><button type="button" id="wire-change-circuit" class="hud-gear" aria-label="Change the circuit" title="Change the circuit" aria-haspopup="dialog" aria-expanded="false" aria-controls="wire-circuit-popover"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14,12.94a7.43,7.43,0,0,0,.05-.94,7.43,7.43,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.64l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.64,2H10.36a.5.5,0,0,0-.5.42L9.48,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.64L4.91,11.06a7.43,7.43,0,0,0-.05.94,7.43,7.43,0,0,0,.05.94L2.8,14.59a.5.5,0,0,0-.12.64l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.28a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.64ZM12,15.5A3.5,3.5,0,1,1,15.5,12,3.5,3.5,0,0,1,12,15.5Z"/></svg></button><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Circuit box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Circuit</span><span id="wire-circuit-name" class="value">–</span></div>
+          <div class="info-line"><span class="label">Box</span><span id="wire-box" class="value">–</span></div>
+          <div class="info-line"><span class="label">Conductors</span><span id="wire-conductors" class="value">–</span></div>
+          <p id="wire-circuit-note" class="explore-popover-text explore-popover-quiet wire-circuit-note"></p>
+          <div class="explore-save-actions wire-edit-actions">
+            <button type="button" id="wire-edit" class="glass-button explore-small-button" aria-haspopup="dialog" aria-controls="wire-editor" title="Pause, and edit the circuit in 3D: paint wire, heads and tails, a plane at a time or whole; open and save circuit files">Edit…</button>
+          </div>
+          <form id="wire-circuit-popover" class="explore-popover" tabindex="-1" role="dialog" aria-label="Change the circuit" novalidate>
+            <label class="explore-field" for="wire-example"><span class="explore-field-label">Circuit</span></label>
+            <select id="wire-example" class="glass-select"></select>
+            <p id="wire-example-about" class="explore-popover-text explore-popover-quiet"></p>
+            <div class="explore-save-actions">
+              <button type="submit" class="glass-button explore-small-button">Apply</button>
+              <button type="button" class="glass-button explore-small-button" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <!-- Wireworld 3D only: the run and its scrub bar -->
+        <div id="glass-info-wire-run" class="glass-display glass-display--compact">
+          <div class="box-title"><span class="box-title-text">Run</span><span class="box-title-tools"><button type="button" class="hud-collapse" aria-expanded="true" aria-label="Collapse the Run box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></span></div>
+          <div class="info-line"><span class="label">Generation</span><span id="wire-generation" class="value">0</span></div>
+          <div class="info-line"><span class="label">Electrons</span><span id="wire-electrons" class="value">0</span></div>
+          <div class="info-line"><span class="label">Gen/s</span><span id="wire-rate" class="value">0</span></div>
+          <label class="flat-scrub-row" for="wire-scrub"><span class="label">Go to</span><input type="range" id="wire-scrub" class="glass-slider" min="0" max="0" step="1" value="0" /><span class="flat-scrub-reached"><span id="wire-scrub-reached">0</span> reached</span></label>
+          <div class="info-line"><span class="label">Computed on</span><span class="value">CPU</span></div>
+          <p class="explore-popover-text explore-popover-quiet wire-help">Electrons are bright, their tails orange, and wire copper. The control bar's 2D shows one plane of the box at a time.</p>
+          <p id="wire-note" class="explore-popover-text wire-note" role="status" hidden></p>
         </div>
         <!-- Explore only (src/explore/hud.js): what limits a run, the arena and the memory limit -->
         <div id="glass-info-limits" class="glass-display glass-display--compact">
@@ -634,6 +754,201 @@
     <div class="explore-save-actions seed-editor-actions">
       <button type="button" class="glass-button explore-small-button" data-action="use" title="Make the design the seed, and run it from generation 0">Use</button>
       <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the design (Esc)">Cancel</button>
+    </div>
+  </aside>
+  <!-- Wireworld 3D's circuit editor (src/wireworld/editor.js, #236): over the 3D view, beside the box -->
+  <aside id="wire-editor" class="seed-editor wire-editor" role="dialog" aria-labelledby="wire-editor-title" hidden>
+    <div class="seed-editor-head">
+      <h2 id="wire-editor-title" class="seed-editor-title">Circuit editor</h2>
+      <button type="button" id="wire-editor-help-button" class="glass-button explore-small-button" data-action="help" aria-expanded="false" aria-controls="wire-editor-help" title="Every key (?)">?</button>
+    </div>
+    <p id="wire-editor-note" class="seed-editor-note" hidden></p>
+    <div id="wire-editor-help" class="seed-editor-help" hidden>
+      <dl>
+        <dt>Arrows</dt><dd>Move the cursor across the screen</dd>
+        <dt>Page Up / Down</dt><dd>Move it away from you, or toward you</dd>
+        <dt>Click</dt><dd>Move the cursor to a cell; drag to turn the view</dd>
+        <dt>W H T E</dt><dd>Brush: wire, an electron's head, its tail, or empty</dd>
+        <dt>Space, Enter</dt><dd>Paint the selection with the brush; empty it if it is all that already</dd>
+        <dt>Delete</dt><dd>Empty the selection</dd>
+        <dt>1 2 3 4 5</dt><dd>Select a cell, a line, a plane, a box or all</dd>
+        <dt>Shift+click</dt><dd>Set a box's corner (4 sets it at the cursor)</dd>
+        <dt>X Y Z</dt><dd>The axis a line runs along, or the plane lies across</dd>
+        <dt>[ ]</dt><dd>The plane down or up one: the cursor along the axis</dd>
+        <dt>F</dt><dd>The rest of the box: shown, faded, or hidden for one plane only</dd>
+        <dt>P</dt><dd>Click paints: a click paints the cell it picks</dd>
+        <dt>Ctrl+Z</dt><dd>Undo; Ctrl+Shift+Z or Ctrl+Y redoes</dd>
+        <dt>Esc</dt><dd>Close this list, or the editor, without using the circuit</dd>
+      </dl>
+    </div>
+    <div class="seed-editor-count">Conductors <span><strong id="wire-editor-count">0</strong> in <span id="wire-editor-box">–</span></span></div>
+    <div class="seed-editor-line">Cursor <span id="wire-editor-cursor"></span></div>
+
+    <div class="explore-popover-section">Brush</div>
+    <div class="explore-seed-kind seed-editor-switch wire-editor-brushes" role="group" aria-label="What Space paints">
+      <button type="button" class="seed-kind-option wire-brush-wire" data-brush="1" aria-pressed="true" title="Wire (W)">Wire</button>
+      <button type="button" class="seed-kind-option wire-brush-head" data-brush="2" aria-pressed="false" title="An electron's head (H)">Head</button>
+      <button type="button" class="seed-kind-option wire-brush-tail" data-brush="3" aria-pressed="false" title="An electron's tail (T)">Tail</button>
+      <button type="button" class="seed-kind-option" data-brush="0" aria-pressed="false" title="Empty (E)">Empty</button>
+    </div>
+
+    <div class="explore-popover-section">Select</div>
+    <div class="explore-seed-kind seed-editor-switch" role="group" aria-label="What the selection covers">
+      <button type="button" class="seed-kind-option" data-kind="cell" aria-pressed="true" title="The cursor's cell (1)">1 Cell</button>
+      <button type="button" class="seed-kind-option" data-kind="line" aria-pressed="false" title="The cells through the cursor along the axis (2)">2 Line</button>
+      <button type="button" class="seed-kind-option" data-kind="plane" aria-pressed="false" title="The cells through the cursor across the axis (3)">3 Plane</button>
+      <button type="button" class="seed-kind-option" data-kind="box" aria-pressed="false" title="Every cell from a corner set here to the cursor (4)">4 Box</button>
+      <button type="button" class="seed-kind-option" data-kind="all" aria-pressed="false" title="The whole box (5)">5 All</button>
+    </div>
+    <div class="explore-seed-kind seed-editor-switch seed-editor-axes" role="group" aria-label="The axis a line runs along, or the plane lies across">
+      <button type="button" class="seed-kind-option seed-editor-axis-x" data-axis="0" aria-pressed="false" title="Along or across x (X)">X</button>
+      <button type="button" class="seed-kind-option seed-editor-axis-y" data-axis="1" aria-pressed="true" title="Along or across y, the layers (Y)">Y</button>
+      <button type="button" class="seed-kind-option seed-editor-axis-z" data-axis="2" aria-pressed="false" title="Along or across z (Z)">Z</button>
+    </div>
+    <p id="wire-editor-selection" class="seed-editor-selection" aria-live="polite"></p>
+
+    <div class="explore-popover-section">Change</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="switch" title="Paint the selection with the brush, or empty it if it is all that already (Space or Enter)">Paint</button>
+      <button type="button" class="glass-button explore-small-button" data-action="erase" title="Empty the selection (Delete)">Erase</button>
+      <button type="button" id="wire-editor-paint-on-click" class="glass-button explore-small-button seed-editor-toggle" data-action="paint-on-click" aria-pressed="false" title="A click paints the cell it picks (P)">Click paints</button>
+    </div>
+    <div class="seed-editor-row">
+      <button type="button" id="wire-editor-undo" class="glass-button explore-small-button" data-action="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="wire-editor-redo" class="glass-button explore-small-button" data-action="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)">Redo</button>
+    </div>
+
+    <div class="explore-popover-section">Plane</div>
+    <div class="seed-editor-line">Working in <span id="wire-editor-plane"></span></div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="plane-down" title="The plane below: the cursor one cell back along the axis ([)">Plane down</button>
+      <button type="button" class="glass-button explore-small-button" data-action="plane-up" title="The plane above: the cursor one cell on along the axis (])">Plane up</button>
+    </div>
+    <div class="explore-seed-kind seed-editor-switch" role="group" aria-label="The rest of the box">
+      <button type="button" class="seed-kind-option" data-rest="show" aria-pressed="false" title="Draw the whole box (F cycles)">Show</button>
+      <button type="button" class="seed-kind-option" data-rest="fade" aria-pressed="true" title="Fade every cell off the plane (F cycles)">Fade</button>
+      <button type="button" class="seed-kind-option" data-rest="hide" aria-pressed="false" title="Draw the plane alone (F cycles)">Hide</button>
+    </div>
+    <p class="explore-popover-text explore-popover-quiet"><span id="wire-editor-rest-name">Fade the rest</span>: the plane through the cursor, across the axis, is the one you work in.</p>
+
+    <div class="explore-popover-section">Move the cursor</div>
+    <div class="seed-editor-pad" role="group" aria-label="Move the cursor">
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-up" data-move="ArrowUp" aria-label="Up (Arrow Up)" title="Up (Arrow Up)">↑</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-left" data-move="ArrowLeft" aria-label="Left (Arrow Left)" title="Left (Arrow Left)">←</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-right" data-move="ArrowRight" aria-label="Right (Arrow Right)" title="Right (Arrow Right)">→</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-down" data-move="ArrowDown" aria-label="Down (Arrow Down)" title="Down (Arrow Down)">↓</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-away" data-move="PageUp" title="Away from you (Page Up)">Away</button>
+      <button type="button" class="glass-button explore-small-button seed-editor-pad-near" data-move="PageDown" title="Toward you (Page Down)">Near</button>
+    </div>
+
+    <div class="explore-popover-section">View</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-view="front">Front</button>
+      <button type="button" class="glass-button explore-small-button" data-view="top">Top</button>
+      <button type="button" class="glass-button explore-small-button" data-view="side">Side</button>
+      <button type="button" class="glass-button explore-small-button" data-view="angled">Angled</button>
+    </div>
+
+    <div class="explore-popover-section">Box</div>
+    <div class="seed-editor-row wire-editor-size">
+      <label for="wire-editor-width">x <input type="number" id="wire-editor-width" class="glass-input" min="1" max="1024" step="1" /></label>
+      <label for="wire-editor-height">y <input type="number" id="wire-editor-height" class="glass-input" min="1" max="1024" step="1" /></label>
+      <label for="wire-editor-depth">z <input type="number" id="wire-editor-depth" class="glass-input" min="1" max="1024" step="1" /></label>
+      <button type="button" class="glass-button explore-small-button" data-action="resize" title="Give the box these sides, keeping each cell where it is">Resize</button>
+    </div>
+
+    <div class="explore-popover-section">File</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="open" title="Open a circuit file (.w3d)">Open…</button>
+      <button type="button" class="glass-button explore-small-button" data-action="save" title="Save the circuit as a circuit file (.w3d)">Save</button>
+      <input type="file" id="wire-editor-file" accept=".w3d,.txt,text/plain" hidden />
+    </div>
+    <p id="wire-editor-status" class="explore-popover-text seed-editor-status" role="status" hidden></p>
+    <p id="wire-editor-error" class="explore-error" role="alert" hidden></p>
+    <div class="explore-save-actions seed-editor-actions">
+      <button type="button" class="glass-button explore-small-button" data-action="use" title="Run the circuit from generation 0">Use</button>
+      <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the circuit (Esc)">Cancel</button>
+    </div>
+  </aside>
+  <!-- Game of Life 2D's paint panel (src/flat/painter.js, #214): over the flat view, beside the board -->
+  <aside id="flat-paint" class="seed-editor flat-paint" role="dialog" aria-labelledby="flat-paint-title" hidden>
+    <div class="seed-editor-head">
+      <h2 id="flat-paint-title" class="seed-editor-title">Paint</h2>
+      <button type="button" id="flat-paint-help-button" class="glass-button explore-small-button" data-action="help" aria-expanded="false" aria-controls="flat-paint-help" title="Every key (?)">?</button>
+    </div>
+    <p id="flat-paint-note" class="seed-editor-note" hidden></p>
+    <div id="flat-paint-help" class="seed-editor-help" hidden>
+      <dl>
+        <dt>D E L B</dt><dd>Draw, Erase, Line, Rectangle (Box)</dd>
+        <dt>S P H</dt><dd>Select, Stamp a Pattern, Pan (Hand)</dd>
+        <dt>R M</dt><dd>Turn the stamp a quarter clockwise; Mirror it</dd>
+        <dt>Shift</dt><dd>With Rectangle, fill it</dd>
+        <dt>N</dt><dd>Fill the selection at random, at the density</dd>
+        <dt>Delete</dt><dd>Clear the selection</dd>
+        <dt>Ctrl+A</dt><dd>Select the whole board</dd>
+        <dt>Ctrl+C</dt><dd>Copy the selection as RLE</dd>
+        <dt>Ctrl+V</dt><dd>Paste an RLE pattern, to stamp</dd>
+        <dt>Ctrl+Z</dt><dd>Undo; Ctrl+Shift+Z or Ctrl+Y redoes</dd>
+        <dt>Space+drag</dt><dd>Pan with any tool; so do the middle button and two fingers</dd>
+        <dt>Arrows, + −, F</dt><dd>Pan, zoom, fit the board</dd>
+        <dt>Enter</dt><dd>Use the board</dd>
+        <dt>Esc</dt><dd>Drop the selection, or close without using the board</dd>
+      </dl>
+    </div>
+    <div class="seed-editor-count">Live cells <span><strong id="flat-paint-count">0</strong></span></div>
+    <div class="seed-editor-line">Pointer <span id="flat-paint-pointer">–</span></div>
+
+    <div class="explore-popover-section">Tools</div>
+    <div class="explore-seed-kind seed-editor-switch flat-paint-tools" role="group" aria-label="What a drag on the board does">
+      <button type="button" class="seed-kind-option" data-tool="draw" aria-pressed="true" title="Draw cells; starting on a live cell erases (D)">Draw</button>
+      <button type="button" class="seed-kind-option" data-tool="erase" aria-pressed="false" title="Erase cells (E)">Erase</button>
+      <button type="button" class="seed-kind-option" data-tool="line" aria-pressed="false" title="A straight line of cells (L)">Line</button>
+      <button type="button" class="seed-kind-option" data-tool="rectangle" aria-pressed="false" title="A rectangle; hold Shift to fill it (B)">Rectangle</button>
+      <button type="button" class="seed-kind-option" data-tool="select" aria-pressed="false" title="Select a box of cells (S)">Select</button>
+      <button type="button" class="seed-kind-option" data-tool="stamp" aria-pressed="false" title="Stamp a pattern (P)">Stamp</button>
+      <button type="button" class="seed-kind-option" data-tool="pan" aria-pressed="false" title="Drag to move the board (H)">Pan</button>
+    </div>
+    <p id="flat-paint-hint" class="explore-popover-text explore-popover-quiet" aria-live="polite"></p>
+    <div id="flat-paint-stamp-row" class="seed-editor-row" hidden>
+      <label class="visually-hidden" for="flat-paint-stamp">Pattern</label>
+      <select id="flat-paint-stamp" class="glass-select flat-paint-stamp"></select>
+      <button type="button" class="glass-button explore-small-button" data-action="rotate" title="Turn it a quarter clockwise (R)">Turn</button>
+      <button type="button" class="glass-button explore-small-button" data-action="flip" title="Mirror it, left to right (M)">Mirror</button>
+    </div>
+
+    <div class="explore-popover-section">Selection</div>
+    <p id="flat-paint-selection" class="seed-editor-selection" aria-live="polite">Nothing selected</p>
+    <div class="seed-editor-row">
+      <button type="button" id="flat-paint-random" class="glass-button explore-small-button" data-action="random" title="Fill the selection at random, at the density (N)">Random fill</button>
+      <label class="seed-editor-density" for="flat-paint-density">Density <input type="number" id="flat-paint-density" class="glass-input" min="0" max="1" step="0.05" value="0.25" /></label>
+    </div>
+    <div class="seed-editor-row">
+      <button type="button" id="flat-paint-clear" class="glass-button explore-small-button" data-action="clear" title="Clear the selection (Delete)">Clear</button>
+      <button type="button" id="flat-paint-copy" class="glass-button explore-small-button" data-action="copy" title="Copy the selection as RLE (Ctrl+C)">Copy</button>
+      <button type="button" class="glass-button explore-small-button" data-action="select-all" title="Select the whole board (Ctrl+A)">Select all</button>
+    </div>
+
+    <div class="explore-popover-section">Board</div>
+    <div class="seed-editor-row">
+      <button type="button" id="flat-paint-undo" class="glass-button explore-small-button" data-action="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="flat-paint-redo" class="glass-button explore-small-button" data-action="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)">Redo</button>
+      <button type="button" class="glass-button explore-small-button" data-action="clear-all" title="Clear every cell (undo brings them back)">Clear all</button>
+    </div>
+
+    <div class="explore-popover-section">File</div>
+    <div class="seed-editor-row">
+      <button type="button" class="glass-button explore-small-button" data-action="import" title="Open an RLE pattern, with its rule if it has one">Import…</button>
+      <button type="button" class="glass-button explore-small-button" data-action="export" title="Save the board as an RLE pattern, with its rule">Export</button>
+      <input type="file" id="flat-paint-file" accept=".rle,.txt,text/plain" hidden />
+    </div>
+    <p class="explore-popover-text explore-popover-quiet">RLE is the text format Life programs share patterns in. Export saves the whole board, so Import puts each cell back where it was.</p>
+    <p id="flat-paint-status" class="explore-popover-text seed-editor-status" role="status" hidden></p>
+
+    <p id="flat-paint-rules" class="explore-popover-text explore-popover-quiet"></p>
+    <p id="flat-paint-error" class="explore-error" role="alert" hidden></p>
+    <div class="explore-save-actions seed-editor-actions">
+      <button type="button" class="glass-button explore-small-button" data-action="use" title="Make this board the seed, and run it from generation 0 (Enter)">Use</button>
+      <button type="button" class="glass-button explore-small-button" data-action="cancel" title="Close without using the board (Esc)">Cancel</button>
     </div>
   </aside>
   <!-- === FOOTER ICONS === -->
@@ -1142,6 +1457,10 @@
   #glass-info-rules.glass-display--compact,
   #glass-info-sim.glass-display--compact,
   #glass-info-explore.glass-display--compact,
+  #glass-info-flat.glass-display--compact,
+  #glass-info-flat-run.glass-display--compact,
+  #glass-info-wire.glass-display--compact,
+  #glass-info-wire-run.glass-display--compact,
   #glass-info-contest.glass-display--compact,
   #glass-info-limits.glass-display--compact,
   #glass-info-simulation.glass-display--compact,
@@ -1160,6 +1479,10 @@
   #glass-info-rules .info-line,
   #glass-info-sim .info-line,
   #glass-info-explore .info-line,
+  #glass-info-flat .info-line,
+  #glass-info-flat-run .info-line,
+  #glass-info-wire .info-line,
+  #glass-info-wire-run .info-line,
   #glass-info-contest .info-line,
   #glass-info-limits .info-line {
     display: flex;
@@ -1178,6 +1501,10 @@
   #glass-info-rules .label,
   #glass-info-sim .label,
   #glass-info-explore .label,
+  #glass-info-flat .label,
+  #glass-info-flat-run .label,
+  #glass-info-wire .label,
+  #glass-info-wire-run .label,
   #glass-info-contest .label,
   #glass-info-limits .label {
     color: var(--color-info-display-text);
@@ -1189,6 +1516,10 @@
   #glass-info-rules .value,
   #glass-info-sim .value,
   #glass-info-explore .value,
+  #glass-info-flat .value,
+  #glass-info-flat-run .value,
+  #glass-info-wire .value,
+  #glass-info-wire-run .value,
   #glass-info-contest .value,
   #glass-info-limits .value {
     font-size: 16px;
@@ -2558,6 +2889,133 @@
   body.mode-explore #glass-info-limits {
     display: block;
   }
+  /* ==== The flat modes (src/flat/, #210) ==== */
+  /* The stage covers the 3D view, under the HUD, the control bar and the top buttons; its canvas
+     fills it, and takes drags, the wheel and the keys */
+  .flat-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: var(--color-background);
+  }
+  .flat-stage[hidden] {
+    display: none;
+  }
+  .flat-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  .flat-canvas.is-dragging {
+    cursor: grabbing;
+  }
+  .flat-canvas:focus-visible {
+    outline: 2px solid rgba(120, 180, 255, 0.8);
+    outline-offset: -2px;
+  }
+  .flat-note {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: min(420px, calc(100vw - 32px));
+    margin: 0;
+    color: var(--color-info-display-text);
+    text-align: center;
+  }
+  #glass-info-flat,
+  #glass-info-flat-run {
+    display: none;
+  }
+  body.mode-flat #glass-info-flat,
+  body.mode-flat #glass-info-flat-run {
+    display: block;
+  }
+  #glass-info-flat {
+    position: relative;
+  }
+  #glass-info-flat-run .flat-help {
+    max-width: 210px;
+    margin: 6px 0;
+  }
+  /* The scrub bar: any generation the run has reached */
+  .flat-scrub-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2px 8px;
+    margin: 6px 0;
+  }
+  .flat-scrub-row .glass-slider {
+    width: 100%;
+    min-width: 0;
+  }
+  .flat-scrub-reached {
+    grid-column: 2;
+    justify-self: end;
+    font-size: 12px;
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Wireworld 3D's circuit editor (#236): its brushes in their states' colours, and the box's sides */
+  .wire-editor-brushes .wire-brush-wire { color: rgb(205, 135, 80); }
+  .wire-editor-brushes .wire-brush-head { color: rgb(160, 240, 255); }
+  .wire-editor-brushes .wire-brush-tail { color: rgb(255, 140, 70); }
+  .wire-editor-size label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .wire-editor-size .glass-input {
+    width: 56px;
+  }
+  /* The HUD's boxes let clicks through to the view; Edit… takes its own */
+  #wire-edit {
+    pointer-events: auto;
+  }
+  /* ==== Wireworld 3D (src/wireworld/, #220): its Circuit and Run boxes, and Restart ==== */
+  #glass-info-wire,
+  #glass-info-wire-run {
+    display: none;
+  }
+  body.mode-wireworld #glass-info-wire,
+  body.mode-wireworld #glass-info-wire-run {
+    display: block;
+  }
+  #glass-info-wire {
+    position: relative;
+  }
+  body.mode-wireworld #glass-info-sim,
+  body.mode-wireworld #glass-info-simulation {
+    display: none;
+  }
+  body.mode-wireworld #restartButton {
+    display: flex;
+  }
+  /* The HUD's boxes let clicks through to the view; the Run box's Go to bar takes its own */
+  #wire-scrub {
+    pointer-events: auto;
+  }
+  .wire-circuit-note,
+  .wire-help,
+  .wire-note {
+    max-width: 210px;
+    margin: 6px 0;
+  }
+  .wire-note[hidden] {
+    display: none;
+  }
+  /* A flat mode sets its board from its own boxes, and has no 3D view to turn; its run restarts */
+  body.mode-flat #glass-info-sim,
+  body.mode-flat #glass-info-simulation,
+  body.mode-flat #additional-controls-wrapper {
+    display: none;
+  }
+  body.mode-flat #restartButton {
+    display: flex;
+  }
   body.mode-explore #restartButton {
     display: flex;
   }
@@ -2679,7 +3137,7 @@
     display: none;
   }
   body[data-mode="gameOfLife"] .hud-gear--precomputed,
-  body[data-mode="rule30"] .hud-gear--precomputed,
+  body[data-mode="rule30Stack"] .hud-gear--precomputed,
   body[data-mode="sineWave"] .hud-gear--precomputed,
   body[data-mode="sandpile"] .hud-gear--precomputed,
   body[data-mode="gameOfLife"] .hud-gear--life {
@@ -2689,12 +3147,12 @@
     display: none;
   }
   body[data-mode="gameOfLife"] #glass-info-sim .grid-line--gameOfLife,
-  body[data-mode="rule30"] #glass-info-sim .grid-line--rule30,
+  body[data-mode="rule30Stack"] #glass-info-sim .grid-line--rule30Stack,
   body[data-mode="sandpile"] #glass-info-sim .grid-line--sandpile {
     display: flex;
   }
   body[data-mode="explore"] #glass-info-sim,
-  body[data-mode="rule30"] #glass-info-simulation,
+  body[data-mode="rule30Stack"] #glass-info-simulation,
   body[data-mode="sineWave"] #glass-info-simulation,
   body[data-mode="sandpile"] #glass-info-simulation {
     display: none;
@@ -2809,23 +3267,28 @@
      inset, a green title where the settings' titles are orange, and its figures in white, with
      digits that line up as they change */
   #glass-info-mode .hud-mode-children > #glass-info-explore,
+  #glass-info-mode .hud-mode-children > #glass-info-flat-run,
   #glass-info-mode .hud-mode-children > #glass-info-contest {
     background: rgba(0, 0, 0, 0.3);
     box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35);
   }
   #glass-info-explore > .box-title,
   #glass-info-explore > .box-title .hud-collapse,
+  #glass-info-flat-run > .box-title,
+  #glass-info-flat-run > .box-title .hud-collapse,
   #glass-info-contest > .box-title,
   #glass-info-contest > .box-title .hud-collapse {
     color: rgba(130, 215, 160, 0.9);
   }
   #glass-info-explore .info-line .value,
+  #glass-info-flat-run .info-line .value,
   #glass-info-contest .info-line .value {
     color: #e8edf3;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   #glass-info-explore .info-line .label,
+  #glass-info-flat-run .info-line .label,
   #glass-info-contest .info-line .label {
     opacity: 0.8;
   }
@@ -3267,7 +3730,9 @@
     border-color: rgba(35, 23, 3, 0.45);
     color: #231703;
   }
-  body.seed-editor-open .contests-banner {
+  body.seed-editor-open .contests-banner,
+  body.wire-editor-open .contests-banner,
+  body.flat-painting .contests-banner {
     display: none;
   }
   @keyframes contests-glow {
@@ -4534,14 +4999,20 @@
   body.seed-editor-open #glass-display-container,
   body.seed-editor-open #footer-icons,
   body.seed-editor-open #explore-notice,
-  body.seed-editor-open #company-brand {
+  body.seed-editor-open #company-brand,
+  body.wire-editor-open #glass-display-container,
+  body.wire-editor-open #footer-icons,
+  body.wire-editor-open #explore-notice,
+  body.wire-editor-open #company-brand {
     display: none !important;
   }
   /* The view takes the editor's keys: a thin ring when it has them from the keyboard */
-  body.seed-editor-open canvas:focus {
+  body.seed-editor-open canvas:focus,
+  body.wire-editor-open canvas:focus {
     outline: none;
   }
-  body.seed-editor-open canvas:focus-visible {
+  body.seed-editor-open canvas:focus-visible,
+  body.wire-editor-open canvas:focus-visible {
     outline: 2px solid rgba(120, 180, 255, 0.45);
     outline-offset: -2px;
   }
@@ -4707,6 +5178,55 @@
   body.mode-explore #reverseButton {
     opacity: 0.35;
     pointer-events: none;
+  }
+  /* ==== Game of Life 2D's paint panel (src/flat/painter.js, #214) ==== */
+  /* It takes the seed editor's panel; the HUD and the control bar step aside while it is open */
+  body.flat-painting #glass-display-container,
+  body.flat-painting #footer-icons,
+  body.flat-painting #company-brand {
+    display: none !important;
+  }
+  /* The HUD's boxes let clicks through to the view behind them; the controls in the flat modes'
+     boxes take their own: Paint in the Board box, Fit and the Go to bar in the Run box */
+  #flat-paint-open,
+  #flat-fit,
+  #flat-scrub {
+    pointer-events: auto;
+  }
+  .flat-paint-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  /* Rule 30 (#215) has no Paint: Rule 30 (1D)'s seed row takes clicks, a pointer over it */
+  body[data-mode="rule30"] #flat-paint-actions {
+    display: none;
+  }
+  .flat-canvas.is-seed-row:not(.is-dragging) {
+    cursor: pointer;
+  }
+  #glass-info-flat .flat-seed-help {
+    max-width: 210px;
+    margin: 6px 0 0;
+  }
+  .flat-canvas.is-painting {
+    cursor: crosshair;
+  }
+  .flat-canvas.is-painting.is-panning-tool,
+  .flat-canvas.is-painting.is-dragging {
+    cursor: grab;
+  }
+  .flat-paint-tools {
+    flex-wrap: wrap;
+  }
+  .flat-paint-tools .seed-kind-option {
+    flex: 1 0 auto;
+  }
+  .flat-paint-stamp {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 </style>
 <script>

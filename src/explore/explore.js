@@ -308,17 +308,30 @@ export function closeSave() {
  * @throws an AbortError if the visitor cancels the save dialog
  */
 export async function writeJsonFile(name, text, description) {
+  return writeTextFile(name, text, { description, type: 'application/json', extension: '.json' });
+}
+
+/**
+ * Writes a text file as writeJsonFile() does, of any kind: Game of Life 2D's RLE patterns (#214).
+ * @param {string} name - the suggested name
+ * @param {string} text
+ * @param {{description: string, type: string, extension: string}} kind - the file's kind, its
+ *   media type and its extension, for the save dialog
+ * @returns {Promise<string>} what happened, for the visitor
+ * @throws an AbortError if the visitor cancels the save dialog
+ */
+export async function writeTextFile(name, text, { description, type, extension }) {
   if (canPickFolder()) {
     const handle = await window.showSaveFilePicker({
       suggestedName: name,
-      types: [{ description, accept: { 'application/json': ['.json'] } }],
+      types: [{ description, accept: { [type]: [extension] } }],
     });
     const writable = await handle.createWritable();
     await writable.write(text);
     await writable.close();
     return `Saved as ${handle.name}, in the folder you chose.`;
   }
-  download(name, text);
+  download(name, text, type);
   return `Downloaded as ${name}: your browser's downloads list shows where it went.`;
 }
 
@@ -660,9 +673,9 @@ function fillSave({ title, what, hashes, where, status, ready }) {
   placeOpenPopover();
 }
 
-/** Downloads `text` as a JSON file called `name`, through the browser's downloads. */
-export function download(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+/** Downloads `text` as a file called `name`, JSON unless `type` says otherwise, through the browser's downloads. */
+export function download(name, text, type = 'application/json') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;

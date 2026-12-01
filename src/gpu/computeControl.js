@@ -7,6 +7,7 @@
 import { state } from '../state.js';
 import { getGpuDevice, gpuStatus, onGpuStatusChange } from './device.js';
 import { gpuModeOf } from './engine.js';
+import { isFlatMode } from '../flat/modes.js';
 
 const STORAGE_KEY = 'morpheus-tech-lab.gpuCompute';
 
@@ -18,9 +19,15 @@ const REASONS = {
   'device-failed': 'The GPU failed to start, so simulations run on the CPU. Reloading the page may help.',
 };
 
-const CPU_ONLY_MODES = { sineWave: 'Sine Wave', sandpile: 'Abelian Sandpile' };
+const CPU_ONLY_MODES = { sineWave: 'Sine Wave' };
 
 let elements = null;
+let onFlatChange = () => {};
+
+/** Calls `listener()` when the toggle changes in a flat mode, whose board then computes and draws on the new choice at once. */
+export function onFlatComputeChange(listener) {
+  onFlatChange = listener;
+}
 
 /** Wires up the toggle once, and starts looking for a GPU. */
 export function initComputeControl() {
@@ -45,6 +52,7 @@ export function initComputeControl() {
     state.gpuCompute = !state.gpuCompute;
     savePreference(state.gpuCompute);
     updateComputeControl();
+    if (isFlatMode(state.simulationMode)) onFlatChange();
   });
   button.addEventListener('mouseenter', showPopover);
   button.addEventListener('mouseleave', hidePopover);
@@ -77,7 +85,13 @@ export function updateComputeControl() {
   badge.textContent = checking ? '…' : onGpu ? 'GPU' : 'CPU';
   status.textContent = checking
     ? 'Checking for a GPU.'
-    : `The next run computes on the ${onGpu ? 'GPU' : 'CPU'}.`;
+    : isFlatMode(state.simulationMode) // the toggle picks where the board computes and draws, at once (#213)
+      ? (state.simulationMode === 'rule30' // Rule 30 computes on the CPU only; the toggle picks what draws it (#215)
+        ? `The board computes on the CPU and draws with ${onGpu ? 'WebGPU' : 'WebGL2'}.`
+        : onGpu ? 'The board computes on the GPU and draws with WebGPU.' : 'The board computes on the CPU and draws with WebGL2.')
+      : state.simulationMode === 'sandpile' && onGpu // only a big initial sand pays on the GPU (#230)
+        ? 'A large initial sand settles on the GPU; each generation\'s drop settles on the CPU, faster there for a small avalanche.'
+        : `The next run computes on the ${onGpu ? 'GPU' : 'CPU'}.`;
   popover.textContent = reason ?? '';
   if (!reason) hidePopover();
 }
@@ -86,18 +100,22 @@ export function updateComputeControl() {
 function unavailableReason() {
   if (state.simulationMode === 'contests') {
     return 'The contests run on the CPU, in a background thread (a Web Worker), so every entrant runs the same engine: Season 0 is CPU-only. '
-      + 'GPU compute covers Game of Life 3D (bounded) and Rule 30.';
+      + 'GPU compute covers Game of Life 3D (bounded), Rule 30\'s stacked 3D view, Game of Life 2D and Abelian Sandpile.';
   }
   if (state.simulationMode === 'explore') {
     return 'Game of Life 3D (unbounded) runs on the CPU, in a background thread (a Web Worker), so the page stays responsive however hard it works. '
       + 'A GPU needs a world of fixed size, and this one grows with the pattern, so it has no GPU path yet. '
       + 'For Game of Life 3D on the GPU, choose Game of Life 3D (bounded).';
   }
+  if (state.simulationMode === 'wireworld') {
+    return 'Wireworld 3D runs on the CPU, in a background thread (a Web Worker), stepping only the wires beside an electron, so a circuit costs what its electrons do. '
+      + 'It has no GPU path yet. GPU compute covers Game of Life 3D (bounded), Rule 30\'s stacked 3D view, Game of Life 2D and Abelian Sandpile.';
+  }
   const hardware = REASONS[gpuStatus()];
   if (hardware) return hardware;
   if (!gpuModeOf(state)) {
     const mode = CPU_ONLY_MODES[state.simulationMode] ?? 'This mode';
-    return `${mode} runs on the CPU only. GPU compute covers Game of Life 3D (bounded) and Rule 30.`;
+    return `${mode} runs on the CPU only. GPU compute covers Game of Life 3D (bounded), Rule 30's stacked 3D view, Game of Life 2D and Abelian Sandpile.`;
   }
   return null;
 }
