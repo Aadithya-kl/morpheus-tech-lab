@@ -56,6 +56,10 @@ export const MODES = [
     id: 'sandpile', name: 'Sandpile', kind: 'Abelian',
     about: 'The Abelian sandpile model, a self-organised critical system. Sand grains pile up and topple when they reach a threshold, setting off cascading avalanches with power-law sizes and fractal patterns.',
   },
+  {
+    id: 'wireworld', name: 'Wireworld 3D', kind: 'Circuits',
+    about: "Wireworld, the cellular automaton for digital circuits, in three dimensions. Electrons run along wires: a head becomes a tail, a tail becomes wire, and a wire becomes a head when 1 or 2 of its 26 neighbours are heads. In 3D, wires cross by passing over each other. It computes on the CPU, in a background thread, and steps and plays backwards too.",
+  },
 ];
 
 /** The modes computed in full before they play, whose settings this module holds. */
@@ -82,15 +86,16 @@ const WALLS = [
 
 let wired = false;
 /** What controls.js does around a run: reset the control bar, leave the streaming modes, etc. */
-let hooks = { beforeRun: () => {}, afterRun: () => {}, enterExplore: () => {}, enterFlat: () => {}, showMode: () => {} };
+let hooks = { beforeRun: () => {}, afterRun: () => {}, enterExplore: () => {}, enterFlat: () => {}, enterWireworld: () => {}, showMode: () => {} };
 
 /**
  * Wires the gears and the popovers. Runs once; controls.js calls it.
  * @param {{beforeRun: () => void, afterRun: () => void, enterExplore: () => void,
- *   enterFlat: (mode: string) => void, showMode: () => void}} options - beforeRun: leaves Explore,
- *   Contests and the flat modes, and resets the control bar; afterRun: refreshes the controls;
- *   enterExplore: starts Explore with its settings; enterFlat: starts a flat mode (src/flat/);
- *   showMode: shows the mode's name and boxes
+ *   enterFlat: (mode: string) => void, enterWireworld: () => void, showMode: () => void}} options -
+ *   beforeRun: leaves Explore, Contests, the flat modes and Wireworld 3D, and resets the control
+ *   bar; afterRun: refreshes the controls; enterExplore: starts Explore with its settings;
+ *   enterFlat: starts a flat mode (src/flat/); enterWireworld: starts Wireworld 3D
+ *   (src/wireworld/, #220); showMode: shows the mode's name and boxes
  */
 export function initSettingsHud(options) {
   hooks = { ...hooks, ...options };
@@ -283,6 +288,7 @@ function wire(buttonId, popoverId, fill, build) {
     closePopover();
     if (run.mode === 'explore') hooks.enterExplore();
     else if (FLAT_MODES.includes(run.mode)) hooks.enterFlat(run.mode);
+    else if (run.mode === 'wireworld') hooks.enterWireworld();
     else if (run.mode !== 'none') startRun(run);
   };
   popover.onsubmit = (e) => {
@@ -347,7 +353,7 @@ function wireMode() {
   }, () => {
     if (modeDraft === state.simulationMode) return { mode: 'none' }; // already running
     if (modeDraft === 'explore') return { mode: 'explore' };
-    if (FLAT_MODES.includes(modeDraft)) return { mode: modeDraft };
+    if (FLAT_MODES.includes(modeDraft) || modeDraft === 'wireworld') return { mode: modeDraft };
     return runOf(modeDraft);
   });
 }
@@ -360,7 +366,7 @@ function showModeDraft() {
   setText('mode-popover-about', mode?.about ?? '');
   let note = `Applying switches to ${mode?.name} (${mode?.kind.toLowerCase()}), with the settings it had last. Change them from its boxes.`;
   if (!mode) note = 'Choose a mode to leave the contests for it.';
-  else if (FLAT_MODES.includes(modeDraft)) note = `Applying switches to ${mode.name} (${mode.kind.toLowerCase()}).`;
+  else if (FLAT_MODES.includes(modeDraft) || modeDraft === 'wireworld') note = `Applying switches to ${mode.name} (${mode.kind.toLowerCase()}).`;
   else if (modeDraft === state.simulationMode) note = 'This mode is running now.';
   setText('mode-popover-note', note);
   placeOpenPopover();

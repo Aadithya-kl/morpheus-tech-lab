@@ -27,6 +27,13 @@ export function makeFlatRun(options) {
   return options.automaton === 'rule30' ? new LineRun(options) : new FlatRun(options);
 }
 
+/** Generation 0 for a start message: a board, its words copied in. */
+function boardSeed({ width, height, words }) {
+  const seed = new Board(width, height);
+  seed.words.set(words);
+  return seed;
+}
+
 /** How long one turn of the loop works before it lets messages in, in milliseconds. */
 const SLICE_MS = 12;
 /** The least time between two frames while playing, in milliseconds. */
@@ -40,12 +47,16 @@ export class FlatLoop {
    * @param {(fn: () => void, ms: number) => unknown} host.schedule
    * @param {(options: {seed: Board, rules: object, edge: string, automaton: string}) => FlatRun | LineRun} [host.makeRun] -
    *   makes the run for a start; makeFlatRun(), on the CPU, without it
+   * @param {(message: object) => {words: ArrayBufferView}} [host.makeSeed] - makes generation 0 from
+   *   a start message: a Board from its width, height and words without it; Wireworld 3D's
+   *   circuit (wireworld/engine.js, #220) with it
    */
-  constructor({ post, now, schedule, makeRun = makeFlatRun }) {
+  constructor({ post, now, schedule, makeRun = makeFlatRun, makeSeed = boardSeed }) {
     this.post = post;
     this.now = now;
     this.schedule = schedule;
     this.makeRun = makeRun;
+    this.makeSeed = makeSeed;
     this.run = null;
     this.playing = false;
     this.direction = 1;
@@ -71,8 +82,7 @@ export class FlatLoop {
   handle(message) {
     switch (message.type) {
       case 'start': {
-        const seed = new Board(message.width, message.height);
-        seed.words.set(message.words);
+        const seed = this.makeSeed(message);
         this.run?.destroy();
         this.run = this.makeRun({ seed, rules: message.rules, edge: message.edge, automaton: message.automaton ?? 'life' });
         this.playing = false;

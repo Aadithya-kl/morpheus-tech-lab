@@ -35,6 +35,14 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   the CPU. Stepping and playing backward work as on the CPU, and the Run box says where the
   board computes. If the GPU fails or is lost, the run carries on on the CPU.
 
+- Wireworld 3D, a new mode in the Mode popover (#235, the first piece of #220): Wireworld, the
+  cellular automaton for digital circuits, in a box of cells. A wire becomes an electron's head
+  when 1 or 2 of its 26 neighbours are heads, so a 2D circuit runs unchanged in any layer, and in
+  3D a wire crosses another by rising two layers over it. It opens on Crossing, two clocks whose
+  wires cross, drawn with bright electrons, orange tails and copper wire; the 2D view shows one
+  layer at a time. It runs in a background thread, plays and steps backwards, and its Run box's
+  scrub bar goes to any generation it has reached.
+
 ### Changed
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
   the board, which scrolls once it is full, without end: it keeps only the rows shown, where the

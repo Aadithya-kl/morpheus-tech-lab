@@ -81,6 +81,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          sandpile/ checks the sandpile's engine: grains conserved, the order of topplings not
                          mattering, the engine against the reference, flat and in 3D, and the recurrent piles
                          of the 3 × 3 grid and the 2 × 2 × 2 cube against their spanning trees (pile.test.js);
+                         wireworld/ checks Wireworld 3D's engine against the reference, walls included, a 2D
+                         circuit in one layer against 2D Wireworld, a crossing with no leak either way, a run
+                         going backward through FlatRun, and the Worker's loop (engine.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -99,6 +102,22 @@ src/
                          open edge, settling from a worklist); reference.js, the simple engine the tests check
                          it against; run.js, a run's frames (one byte a cell, points built when shown);
                          colors.js, the grains' colours
+  wireworld/             Wireworld 3D (#220): circuits in a box, run in a Worker over the flat modes' FlatRun
+  wireworld/circuit.js   Circuit: a box's conductors, sorted, and each one's conducting neighbours among its 26;
+                         WireStepper: a generation, stepping only the wires beside a head; the states (no DOM;
+                         tested in Node)
+  wireworld/reference.js stepReference3D() and stepReference2D(): every cell counted one by one, what the
+                         tests check circuit.js against, and 2D Wireworld, sharing nothing with it
+  wireworld/engine.js    wireSeed() and WireEngine: FlatRun's seed and engine, a generation being the conductors'
+                         states, a byte each (no DOM; tested in Node)
+  wireworld/sketch.js    Sketch: drawing a circuit in code, wires as paths point to point; build() (tested)
+  wireworld/examples.js  The built-in circuits, each drawn with a Sketch, and their notes (tested)
+  wireworld/run.worker.js The Web Worker that serves one run: FlatLoop with wireSeed() and a WireEngine
+  wireworld/wireworld.js The mode's life: startWireworld(), stopWireworld(), wireworldFrame(), the slice, and the
+                         control bar's wireTogglePlay(), wireStep(), wireRestart(), etc.
+  wireworld/view.js      WireView: the conductors as points in the 3D scene, placed once and recoloured by state
+                         each frame, a slice drawing one plane, and the box's outline
+  wireworld/hud.js       The Circuit box's popover, which picks a built-in circuit, and the Run box's scrub bar
   denseStep.js           convolve3D(grid, {wrapping, rules, boundaryRules}): the dense Game of Life 3D (bounded) step, without
                          `state`, so Node can run it
   grid3D.js              Grid3D: a dense size³ Uint8Array plus an `active` list of live cells
@@ -402,6 +421,15 @@ src/
   doesn't list: Rule 30's Board popover opens it (`openStackedRule30()`, through
   `setFlatHooks()`), and its Grid popover goes back to the flat view. `useRule30`, the 1D
   precomputed run, is never set any more.
+- **Wireworld 3D runs a circuit in a Worker and draws it in the 3D scene** (`src/wireworld/`,
+  #220). `simulationMode === 'wireworld'` never reaches `initSimulation()`: the Mode popover's
+  Apply calls `enterWireworld()` (`controls.js`), which calls `startWireworld()`; leaving the mode
+  calls `stopWireworld()`. `animate()` calls `wireworldFrame()`, then renders the scene as for
+  Explore. The run is the flat modes' `FlatLoop` and `FlatRun` (`flat/loop.js`,
+  `flat/history.js`), given Wireworld's seed (`makeSeed`) and engine, so it plays and steps either
+  way and seeks. A frame's words are the conductors' states, a byte each, never the box: the view
+  placed the points once and only recolours them. It clears all four mode flags, so code that
+  reads them checks `isWireworld()` first, as `computeControl.js` does.
 - **Contests is a mode that draws nothing.** `simulationMode === 'contests'` never reaches
   `initSimulation()` either: its banner, left of the company logo, calls `enterContests()`
   (`controls.js`), which calls `startContests()`; the Mode popover has no Contests option. In
@@ -452,6 +480,11 @@ src/
   list on each read: `[x, y, height]` a grain flat, `[x, y, z, count]` a cell in 3D. A run drops
   at most `MAX_GRAINS[dims]` in all, since topplings grow with the square of the grains flat
   (about the 5/3 power in 3D). 2D and 3D each keep their own settings, in `sandpileParams.byDims`.
+- **Wireworld 3D's engine gives exactly the reference's cells** (`wireworld/reference.js`), in a box
+  with walls: nothing lies beyond it and nothing wraps. A wire becomes a head when 1 or 2 of its
+  26 neighbours are heads, so a 2D circuit in one layer runs exactly as 2D Wireworld does; the
+  tests check both. An empty cell never changes, so a circuit's conductors are fixed when it is
+  built, and a step touches only the wires beside a head.
 - Game of Life 3D (bounded) boundary rules (corner, edge, face) apply only when grid wrapping is off.
   Isolation and overcrowding are always derived from survival, never set by hand.
 - **The GPU gives exactly the CPU's generations**, cell for cell, wrapping or not, with the
