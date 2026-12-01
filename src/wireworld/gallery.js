@@ -277,12 +277,12 @@ export const GALLERY = [
   {
     id: 'rule30',
     name: 'Rule 30 machine',
-    note: 'Fifteen of Rule 30\'s cells, each an OR and an XOR computing left XOR (centre OR right), its state a stream of pulses round a loop: one lap is a generation. The middle cell starts at 1, from a magazine of pulses on the left. Each cell\'s stream also runs through a meander on the right: seen from above, the lit stretches draw Rule 30\'s triangle, the newest generation on the left.',
+    note: 'Sixty-one of Rule 30\'s cells, each an OR and an XOR computing left XOR (centre OR right), its state a stream of pulses round a loop: one lap is a generation. The middle cell starts at 1, from a magazine of pulses. Each cell\'s state also climbs over the machine into a meander beyond it, one block a cell. Seen from above, as the view starts, the blocks draw Rule 30\'s triangle, the first generation at the top and each new one coming in at the bottom. It holds 30 generations, as many as the triangle takes to reach the walls.',
     demo: () => {
-      const m = rule30Machine({ cells: 15, display: 10 });
-      return { sketch: m.sketch, probes: { outputs: Object.fromEntries(m.outputs.map((c, i) => [`cell${i}`, c])) }, lap: m.lap };
+      const m = rule30Machine();
+      return { sketch: m.sketch, probes: { outputs: Object.fromEntries(m.outputs.map((c, i) => [`cell${i}`, c])) }, lap: m.lap, camera: m.camera, wire: 0.35 };
     },
   },
-].map((entry) => ({ ...entry, build: () => entry.demo().sketch }));
+].map((entry) => ({ ...entry, build: () => entry.demo().sketch, view: () => entry.demo() }));
 
 export { A4, B4, A8, B8, C8, PERIOD };

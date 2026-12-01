@@ -21,7 +21,7 @@
 import { writeFile } from 'node:fs/promises';
 import { EXAMPLES } from '../src/wireworld/examples.js';
 import { writeCircuit } from '../src/wireworld/format.js';
-import { rule30Machine } from '../src/wireworld/rule30machine.js';
+import { rule30Machine, DEFAULT_CELLS, DEFAULT_DISPLAY } from '../src/wireworld/rule30machine.js';
 import { searchParts, FUNCTIONS } from '../src/wireworld/search.js';
 
 const USAGE = `Usage:
@@ -89,10 +89,10 @@ switch (command) {
     break;
   }
   case 'rule30': {
-    const cells = named.cells === undefined ? 15 : number(named.cells, 'cells', 1);
+    const cells = named.cells === undefined ? DEFAULT_CELLS : number(named.cells, 'cells', 1);
     const seed = named.seed === undefined ? [Math.floor(cells / 2)] : named.seed.split(',').map((s) => number(s, 'seed'));
     if (seed.some((i) => i >= cells)) usage(`A seed cell is from 0 to ${cells - 1}.`);
-    const display = named.display === undefined ? 10 : number(named.display, 'display');
+    const display = named.display === undefined ? DEFAULT_DISPLAY : number(named.display, 'display');
     const machine = rule30Machine({ cells, seed, display });
     console.error(`A lap, one generation of Rule 30, takes ${machine.lap} generations of Wireworld.`);
     await output(machine.sketch, `Rule 30 machine, ${cells} cells`, rest[0]);

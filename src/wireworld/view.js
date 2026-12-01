@@ -20,9 +20,12 @@ export class WireView {
   /**
    * @param {THREE.Scene} scene
    * @param {import('./circuit.js').Circuit} circuit
+   * @param {{wire?: number}} [options] - wire: how bright idle wire is, from 0 to 1 of its colour;
+   *   a circuit read from afar, such as a display, dims it so that its electrons stand out
    */
-  constructor(scene, circuit) {
+  constructor(scene, circuit, { wire = 1 } = {}) {
     this.circuit = circuit;
+    this.wire = COLOURS[WIRE].map((c) => c * wire);
     this.group = new THREE.Group();
     scene.add(this.group);
     this.material = new THREE.PointsMaterial({ size: 0.9, vertexColors: true, sizeAttenuation: true });
@@ -75,7 +78,8 @@ export class WireView {
     const colours = this.points.geometry.attributes.color.array;
     const { shown } = this;
     for (let k = 0; k < shown.length; k++) {
-      const c = COLOURS[states[shown[k]]] ?? COLOURS[WIRE];
+      const s = states[shown[k]];
+      const c = s === HEAD || s === TAIL ? COLOURS[s] : this.wire;
       colours[3 * k] = c[0];
       colours[3 * k + 1] = c[1];
       colours[3 * k + 2] = c[2];
@@ -83,8 +87,32 @@ export class WireView {
     this.points.geometry.attributes.color.needsUpdate = true;
   }
 
-  /** Points the camera at the box from above and in front, far enough to see all of it. */
-  frameCamera(camera, controls) {
+  /**
+   * Points the camera at the box from above and in front, far enough to see all of it; or, given
+   * a circuit's own `framing` ({look: 'down', up: 'x', box: {min, max}}, in cells), straight down
+   * on that box, with +x up the screen, as close as fits it between the HUD's bars.
+   */
+  frameCamera(camera, controls, framing = null) {
+    if (framing?.look === 'down') {
+      const { min, max } = framing.box;
+      const centre = [0, 1, 2].map((a) => (min[a] + max[a]) / 2 - this.centre[a]);
+      // +x runs up the screen and +z across it: the box's half sides on each, with half a cell
+      const tall = (max[0] - min[0]) / 2 + 0.5;
+      const wide = (max[2] - min[2]) / 2 + 0.5;
+      // It fills 78% of the view's height and 94% of its width at most, a little above the middle,
+      // clear of the control bar below and the buttons above
+      const vertical = Math.tan((camera.fov * Math.PI) / 360);
+      const distance = Math.max(tall / (0.78 * vertical), wide / (0.94 * vertical * camera.aspect));
+      centre[0] -= 0.03 * 2 * distance * vertical;
+      controls.target.set(...centre);
+      // A hair toward -x, so the orbit's up, +y, tips the screen's up to +x, not to some other way
+      camera.position.set(centre[0] - distance * 1e-3, centre[1] + distance, centre[2]);
+      camera.far = Math.max(1000, 4 * distance);
+      camera.updateProjectionMatrix();
+      camera.lookAt(...centre);
+      controls.update();
+      return;
+    }
     const half = this.size.map((side) => (side - 1) / 2);
     const { distance } = frameBox({ min: half.map((h) => -h), max: half }, camera.fov, camera.aspect);
     const direction = new THREE.Vector3(0.3, 0.85, 0.75).normalize();

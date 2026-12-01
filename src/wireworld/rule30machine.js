@@ -14,26 +14,35 @@
 // cells there is nothing: walls.
 //
 // The seed: a cell that starts at 1 has a magazine, a straight wire holding a pulse for each slot,
-// which empties into its loop in the first lap. Each cell's stream also runs east into a display,
-// a meander on the floor, so that seen from above the lit stretches draw Rule 30's triangle, the
-// newest generation on the left.
+// which empties into its loop in the first lap. Each cell's state, just past the seed OR, also
+// rises four layers, runs east over the machine and comes down into a display, a meander on the
+// floor, so that seen from above the lit blocks draw Rule 30's triangle: each cell's meander is
+// about as long, a generation, as it is wide, a cell, the seed's generation furthest east and the
+// newest by the machine.
 
 import { Builder, pathCells, PERIOD } from './builder.js';
 import { HEAD, TAIL, WireStepper } from './circuit.js';
 
 /** Rows between one cell and the next. */
-export const PITCH = 12;
-const SWING = 5; // how many rows the display's meanders swing either side of a cell's row
+export const PITCH = 16;
+const SWING = 7; // how many rows the display's meanders swing either side of their middle row
+const DISPLAY_LAYER = 4; // the layer the display's wire crosses the machine in, clear of the loops
+
+/** The gallery's machine: wide enough, and its display long enough, for Rule 30's triangles. */
+export const DEFAULT_CELLS = 61;
+export const DEFAULT_DISPLAY = 30;
 
 /**
  * Builds the machine.
  * @param {{cells?: number, seed?: number[], display?: number}} [options] - cells: how many;
- *   seed: the cells that start at 1; display: how many generations the pillars hold
- * @returns {{sketch: import('./sketch.js').Sketch, lap: number, outputs: number[][]}} lap: a
- *   generation's length, in generations of Wireworld; outputs: where each cell's next state
- *   leaves its XOR, cell by cell
+ *   seed: the cells that start at 1; display: how many generations the display holds, 0 for none
+ * @returns {{sketch: import('./sketch.js').Sketch, lap: number, outputs: number[][],
+ *   states: number[][], camera: object | null}} lap: a generation's length, in generations of
+ *   Wireworld; outputs: where each cell's next state leaves its XOR, cell by cell; states: where
+ *   each cell's state, the seed's generation first, enters its display, if it has one; camera:
+ *   for the view, the display seen from above, the seed's generation at the top
  */
-export function rule30Machine({ cells = 15, seed = [Math.floor((cells ?? 15) / 2)], display = 12, tune = null } = {}) {
+export function rule30Machine({ cells = DEFAULT_CELLS, seed = [Math.floor((cells ?? DEFAULT_CELLS) / 2)], display = DEFAULT_DISPLAY, tune = null } = {}) {
   // Laps are found by building the loop once and timing it, then the magazine, which holds a
   // pulse for each slot of a lap, is sized to fit
   if (tune === null) {
@@ -49,16 +58,17 @@ export function rule30Machine({ cells = 15, seed = [Math.floor((cells ?? 15) / 2
 function layout({ cells, seed, display, tune, slots }) {
   // x: the magazine, then each cell's seed OR at xs, its forks, its OR at ox, its XOR at xx
   const xs = PERIOD * slots + 8;
-  const ox = xs + 28;
+  const ox = xs + 34;
   const xx = ox + 10;
-  const f2 = xx + 10; // where the XOR's output forks: on to the display, back round the loop
-  // A meander holds 4 × SWING cells of wire in 4 columns
-  const displayCols = display ? Math.ceil((display * slots * PERIOD) / (4 * SWING)) * 4 + 2 * SWING + 8 : 4;
-  const width = f2 + 8 + displayCols;
-  const depth = PITCH * cells + 2 * SWING;
+  const f2 = xx + 10; // where the XOR's output turns back round the loop
+  const dx = f2 + 10; // where the display's wire reaches the floor, and its meander starts
+  // A meander holds 4 × SWING cells of wire in 4 columns; the display holds `display` laps
+  const loops = Math.ceil((display * slots * PERIOD) / (4 * SWING));
+  const width = display ? dx + SWING + 4 * loops + 2 : f2 + 8;
+  const depth = PITCH * cells + 2;
   const b = new Builder(width, 7, depth);
   const s = b.sketch;
-  const rows = Array.from({ length: cells }, (_, i) => SWING + PITCH * i);
+  const rows = Array.from({ length: cells }, (_, i) => 2 + PITCH * i);
   const parts = rows.map((Z) => ({
     seedOr: b.part('or', [xs, 0, Z + 4]),
     or: b.part('or', [ox, 0, Z + 4]),
@@ -82,18 +92,22 @@ function layout({ cells, seed, display, tune, slots }) {
     if (i + 1 < cells) b.route(p.fork, parts[i + 1].xor.inputs.A.cell, { branch: true });
     if (i > 0) b.route([p.fork[0] + 3, 0, p.fork[2]], parts[i - 1].or.inputs.B.cell, { branch: true, lift: 2 });
   });
-  // The display: each XOR's stream, on east through a meander that swings SWING rows either side
-  // of its row, in the floor layer
+  // The display: each cell's state, from its way to its own OR, up, east over the machine, down,
+  // and on east through a meander that swings SWING rows either side of the state's row
+  const states = [];
   if (display) {
     parts.forEach((p) => {
-      const [fx, , fz] = p.out;
+      const [fx, , fz] = p.fork;
+      const tap = [fx + 8, 0, fz];
+      const up = DISPLAY_LAYER;
       const lo = fz - SWING;
       const hi = fz + SWING;
-      const points = [p.out, [fx + 6, 0, fz], [fx + 6 + SWING, 0, lo]];
-      for (let x = fx + 6 + SWING; x + 4 <= width - 2; x += 4) {
+      const points = [tap, [tap[0] + up, up, fz], [dx - up, up, fz], [dx, 0, fz], [dx + SWING, 0, lo]];
+      for (let k = 0, x = dx + SWING; k < loops; k++, x += 4) {
         points.push([x + 1, 0, lo + 1], [x + 1, 0, hi - 1], [x + 2, 0, hi], [x + 3, 0, hi - 1], [x + 3, 0, lo + 1], [x + 4, 0, lo]);
       }
-      b.draw([...pathCells(points), points[points.length - 1]], p.out, null, 2);
+      b.draw([...pathCells(points), points[points.length - 1]], tap, null, 2);
+      states.push([dx, 0, fz]);
     });
   }
   // Each loop: from the XOR's fork up two layers, round up to layer 5, back west over the logic,
@@ -116,7 +130,10 @@ function layout({ cells, seed, display, tune, slots }) {
       s.set(bx - 2 - PERIOD * k, 0, bz, TAIL);
     }
   });
-  return { sketch: s, lap: lapOf(s, parts[0]), outputs: parts.map((q) => q.out) };
+  // The view: the displays from straight above, +x up the screen, so the seed's generation, which
+  // has gone furthest east, is at the top, and cell 0 on the left
+  const camera = display ? { look: 'down', up: 'x', box: { min: [dx, 0, 0], max: [width - 1, 0, depth - 1] } } : null;
+  return { sketch: s, lap: lapOf(s, parts[0]), outputs: parts.map((q) => q.out), states, camera };
 }
 
 // A lap: a pulse put on a loop at the seed OR's A, its tail behind it, timed round to there again

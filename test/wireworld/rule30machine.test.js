@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Wireworld 3D's Rule 30 machine (#238): lap by lap, its cells' outputs are the lab's own Rule 30
-// with walls, from one seed or several; and the parts' search finds the lab's diode again.
+// with walls, from one seed or several; its display shows the seed's generation and those after
+// it; and the parts' search finds the lab's diode again.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,6 +54,35 @@ test('the Rule 30 machine computes Rule 30, lap by lap, with walls', () => {
 
 test('it takes any seed: several cells, and cells beside the walls', () => {
   assert.deepEqual(machineRows(7, [0, 3, 6], 9), referenceRows(7, [0, 3, 6], 9));
+});
+
+test('its display starts with the seed\'s generation, then each after it', () => {
+  const cells = 9;
+  const m = rule30Machine({ cells, seed: [4], display: 1 });
+  const { circuit, states } = m.sketch.build();
+  const ins = m.states.map((c) => circuit.cells.indexOf(m.sketch.index(...c)));
+  assert.ok(ins.every((i) => i >= 0), 'each cell has a display');
+  const stepper = new WireStepper(circuit, states);
+  const hits = ins.map(() => []);
+  const generations = 6;
+  for (let t = 1; t <= m.lap * (generations + 2); t++) {
+    stepper.step();
+    ins.forEach((o, i) => stepper.states[o] === HEAD && hits[i].push(t));
+  }
+  const first = Math.min(...hits.flat());
+  const shown = [];
+  for (let g = 0; g < generations; g++) shown.push(hits.map((h) => (h.some((t) => t >= first + g * m.lap && t < first + (g + 1) * m.lap) ? 1 : 0)));
+  const seedRow = Array.from({ length: cells }, (_, i) => (i === 4 ? 1 : 0));
+  assert.deepEqual(shown, [seedRow, ...referenceRows(cells, [4], generations - 1)]);
+});
+
+test('the gallery\'s machine is framed from above, its display whole', () => {
+  const m = rule30Machine({ cells: 5, display: 3 });
+  assert.equal(m.camera.look, 'down');
+  const { min, max } = m.camera.box;
+  assert.ok(m.states.every(([x, , z]) => x >= min[0] && x <= max[0] && z >= min[2] && z <= max[2]));
+  assert.equal(max[0], m.sketch.width - 1);
+  assert.equal(max[2], m.sketch.depth - 1);
 });
 
 test('the search finds the lab\'s diode again', () => {
