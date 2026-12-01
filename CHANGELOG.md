@@ -110,6 +110,9 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   dropped without a word. It no longer saves frames that repeat the one before (the playback
   stuttered on them), or a whole cube for every frame of a pile one layer deep: the default run
   of 1,000 generations now keeps about 3 MB of frames, where it kept about 280 MB (#228).
+- A timed run, Speed's, takes its deadline and its running time from the same reading of the
+  clock, so its elapsed time, in the result file too, is always at least its seconds. It could
+  end a fraction of a millisecond short, and a test failed now and then on it (#223).
 
 ## [1.10.1] — 2026-11-27
 

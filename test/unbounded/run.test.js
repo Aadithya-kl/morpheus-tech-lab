@@ -24,10 +24,11 @@ function straight(generations) {
 }
 
 /**
- * A Run on a fake clock. Each step costs `msPerStep`; `until(ms)` runs scheduled work in time
- * order up to that time. Every message the run posts is kept, stamped with the time.
+ * A Run on a fake clock. Each step costs `msPerStep`, and each reading of the clock `tick`;
+ * `until(ms)` runs scheduled work in time order up to that time. Every message the run posts is
+ * kept, stamped with the time.
  */
-function fakeRun({ msPerStep = 10, stepper = step } = {}) {
+function fakeRun({ msPerStep = 10, stepper = step, tick = 0 } = {}) {
   let time = 0;
   let order = 0;
   const queue = [];
@@ -35,7 +36,7 @@ function fakeRun({ msPerStep = 10, stepper = step } = {}) {
   const schedule = (at, fn) => queue.push({ at, order: order++, fn });
   const run = new Run({
     post: (message, transfer) => messages.push({ ...message, at: time, transfer }),
-    now: () => time,
+    now: () => (time += tick),
     yieldThen: (fn) => schedule(time, fn),
     wait: (ms, fn) => schedule(time + ms, fn),
     step: (world, options) => {
@@ -85,6 +86,21 @@ for (const msPerStep of [10, 7, 1000]) {
     assert.equal(f.run.world.chunkCount, new Set(cellsOf(f.run.world).map(([x, y, z]) => `${x >> 3},${y >> 3},${z >> 3}`)).size);
   });
 }
+
+test('a timed run passes its deadline, though reading the clock takes time (#223)', () => {
+  // A real clock moves on between readings: the deadline, the running time and each generation's
+  // time must come from the same readings, or elapsedMs can end short of the deadline, or
+  // generationMs past it
+  for (let msPerStep = 1; msPerStep <= 40; msPerStep++) {
+    const f = fakeRun({ msPerStep, tick: 0.1 });
+    f.start({ run: { kind: 'timed', seconds: 1 } });
+    f.until();
+    const { reason, stats } = f.ended();
+    assert.equal(reason, 'deadline');
+    assert.ok(stats.elapsedMs >= 1000, `ran ${stats.elapsedMs} ms, at ${msPerStep} ms a generation`);
+    assert.ok(stats.generationMs < 1000, `kept a generation completed at ${stats.generationMs} ms`);
+  }
+});
 
 test('a timed run ends at its generation budget, if that comes first', () => {
   const f = fakeRun();
