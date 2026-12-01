@@ -147,6 +147,9 @@ A part's latency equals its width, and a wire drawn forward carries a pulse one 
 generation, so a signal's lag, its generation less its x, holds along it; the builder
 (`builder.js`) times a circuit by lags: it adds lag with steps along z between diagonals, lifts a
 wire two layers to pass over another, forks a wire, and refuses a wire that touches anything else.
+Where wires are many, it finds a forward wire by search (`findWire()`): column by column, each
+step one cell along x and at most a row and a layer aside, every cell clear of all but its own
+neighbours, so it keeps its lag and goes round, over or under what is already drawn.
 A clock is a ring that plays a pattern of slots from its tap; its electrons are placed by
 simulating the ring. The gallery (`gallery.js`) drives each part with clocks, and the tests check
 what reaches its output against its truth table.
@@ -165,6 +168,16 @@ floor, about as long, a generation, as it is wide, a cell: its lit blocks draw R
 from the seed on. The machine hands the view a camera (`frameCamera()`'s framing): straight down
 on the meanders, the seed's generation at the top. `scripts/wireworld.mjs`
 builds circuits on the command line and reruns the parts' search (`search.js`).
+
+**A Game of Life cell** (`src/wireworld/lifeCell.js`, #244, a piece of the Game of Life computer,
+#239): B3/S23 from 9 inputs, a cell's 8 neighbours and itself. Three full adders and a half adder
+count the neighbours; a full adder adds the sums, giving the count's bit c1; a full adder and a
+half adder add the carries, giving c2, and an OR their carries, c4. The next state is
+(c2 AND NOT c4) AND (c1 OR self), a count of 8 reading as 0. A carry leaves its adder 4
+generations behind its sum, so c2 is held back 6 to meet AND-NOT, and c1 OR self 8 to meet AND:
+the next state leaves 12 generations after its inputs' lag. The parts are stacked in bands of
+layers, 4 apart, not spread over rows, so that a board of cells can sit close in rows and layers:
+a cell is 27 rows by 11 layers, its 9 entries on one column of its west face.
 
 **The circuit editor** (`src/wireworld/`, #236): Edit…, in the Circuit box, pauses the run and
 opens the editor over the 3D view on the generation shown. `WireDesign` (`editorModel.js`) holds

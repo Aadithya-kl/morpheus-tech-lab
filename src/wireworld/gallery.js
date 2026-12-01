@@ -151,30 +151,40 @@ function halfAdderDemo() {
  * A full adder: two half adders and an OR. The first adds A and B; the second adds their sum and
  * the carry in, which must reach it level with that sum; either carry is the carry out. Both
  * carries leave their half adders 4 generations late, so they reach the OR level. The first
- * carry crosses the first sum, then the second, lifted over each.
+ * carry crosses the first sum, then the second, lifted over each. A enters at (x, y, z) and B at
+ * (x, y, z + 19), with equal lags, and the carry in at (x + 46, y, z + 22), with that lag too; the
+ * sum leaves at (x + 83, y, z + 6) with the inputs' lag, the carry at (x + 102, y, z + 13) with
+ * 4 more. It takes layers y to y + 2, and rows z to z + 23.
+ * @returns {{A: number[], B: number[], C: number[], sum: number[], carry: number[]}} the
+ *   entries, C the carry in, and the outputs
  */
+export function placeFullAdder(b, [x, y, z]) {
+  const ha1 = placeHalfAdder(b, [x, y, z]);
+  const ha2 = placeHalfAdder(b, [x + 46, y, z + 3]);
+  b.route(ha1.sum, ha2.A);
+  const or = b.part('or', [x + 94, y, z + 11]);
+  b.route(ha2.carry, or.inputs.B.cell);
+  // The first carry: up over the first sum's wire to row z + 1, along above the second half
+  // adder, and down over the second sum's wire into the OR
+  b.via([ha1.carry, [x + 62, y, z + 1], or.inputs.A.cell], [{ lift: 2 }, { lift: 2 }]);
+  return { A: ha1.A, B: ha1.B, C: ha2.B, sum: ha2.sum, carry: or.output.cell };
+}
+
 function fullAdderDemo() {
   const b = new Builder(134, 3, 50);
   const ca = clock(b, [1, 0, 1], { w: 14, h: 14, pattern: A8 });
   const cb = clock(b, [1, 0, 17], { w: 14, h: 14, pattern: B8 });
   const cc = clock(b, [1, 0, 33], { w: 14, h: 14, pattern: C8 });
-  const ha1 = placeHalfAdder(b, [22, 0, 4]);
-  const ha2 = placeHalfAdder(b, [68, 0, 7]);
-  b.route(ca.tap, ha1.A);
-  b.route(cb.tap, ha1.B);
-  b.route(ha1.sum, ha2.A);
-  b.route(cc.tap, ha2.B);
-  const or = b.part('or', [116, 0, 15]);
-  b.route(ha2.carry, or.inputs.B.cell);
-  // The first carry: up over the first sum's wire to row 5, along above the second half adder,
-  // and down over the second sum's wire into the OR
-  b.via([ha1.carry, [84, 0, 5], or.inputs.A.cell], [{ lift: 2 }, { lift: 2 }]);
-  const sum = outWire(b, ha2.sum, 132);
-  const carry = outWire(b, or.output.cell, 132);
+  const fa = placeFullAdder(b, [22, 0, 4]);
+  b.route(ca.tap, fa.A);
+  b.route(cb.tap, fa.B);
+  b.route(cc.tap, fa.C);
+  const sum = outWire(b, fa.sum, 132);
+  const carry = outWire(b, fa.carry, 132);
   // The carry in reaches the second half adder level with the first sum: as far behind A as the
   // half adders are apart
-  phase(b, [{ clock: ca, port: ha1.A }, { clock: cb, port: ha1.B }, { clock: cc, port: ha2.B, skew: ha2.A[0] - ha1.A[0] }]);
-  return { sketch: b.sketch, probes: { inputs: { A: ha1.A, B: ha1.B, C: ha2.B }, skews: { C: ha2.A[0] - ha1.A[0] }, outputs: { sum, carry } } };
+  phase(b, [{ clock: ca, port: fa.A }, { clock: cb, port: fa.B }, { clock: cc, port: fa.C, skew: fa.C[0] - fa.A[0] }]);
+  return { sketch: b.sketch, probes: { inputs: { A: fa.A, B: fa.B, C: fa.C }, skews: { C: fa.C[0] - fa.A[0] }, outputs: { sum, carry } } };
 }
 
 /**

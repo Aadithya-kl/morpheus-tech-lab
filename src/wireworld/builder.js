@@ -50,6 +50,20 @@ export class Builder {
   }
 
   /**
+   * A forward wire from `from` to `to` found by search (findWire()): it changes row and layer
+   * where it must, to go round, over or under what is already drawn, and keeps a pulse's lag.
+   * @param {number[]} from - [x, y, z], already conducting, as for route()
+   * @param {number[]} to - [x, y, z], further along +x, any row and layer
+   * @param {{branch?: boolean, early?: boolean, margin?: number}} [options] - as for findWire()
+   * @returns {number[][]} the cells drawn
+   */
+  wire(from, to, options = {}) {
+    const cells = findWire(this.sketch, from, to, options);
+    this.draw(cells, from, to, options.branch ? 2 : 0);
+    return cells;
+  }
+
+  /**
    * A wire through waypoints, each leg a route() with its own options; the waypoints become wire.
    * @param {number[][]} points - the first already conducts, as for route()
    * @param {object[]} [legs] - each leg's options, in order
@@ -202,6 +216,127 @@ export function forwardPath([fx, fy, fz], [tx, ty, tz], lag = 0, side = 1, branc
   }
   if (x + 1 !== tx || y !== ty || z !== tz) throw new Error(`A wire missed its end: it reached (${x}, ${y}, ${z}) for (${tx}, ${ty}, ${tz}).`);
   return cells;
+}
+
+// A step's direction, as (dy + 1) * 3 + (dz + 1); 4 is straight on along +x
+const STRAIGHT = 4;
+const BEND = 2; // what a change of direction costs, against 1 for each row or layer a step changes
+
+/**
+ * A forward wire found by search: the cells from `from` to `to`, exclusive, each one cell further
+ * along +x than the last and at most one row and one layer aside, so that it keeps a pulse's lag
+ * as route() does. Each cell is empty, and clear of every conductor but its neighbours on the
+ * wire and its two ends: so it passes another wire two layers or two rows away, never closer. It
+ * leaves `from` and arrives at `to` straight along +x, but a branch, which leaves the wire it
+ * forks from aside at once, its first cell touching that wire's first two past the fork. Of all
+ * such wires it takes one with the fewest rows and layers changed and bends made, so it runs
+ * straight where it can; it turns as late as it can, or as early, with `early`.
+ * @param {import('./sketch.js').Sketch} sketch
+ * @param {number[]} from - [x, y, z]
+ * @param {number[]} to - [x, y, z], at least 2 further along +x
+ * @param {{branch?: boolean, early?: boolean, margin?: number}} [options] - margin: how far
+ *   beyond the rows and layers of its ends the wire may stray to go round something
+ * @returns {number[][]} the cells
+ */
+export function findWire(sketch, from, to, { branch = false, early = false, margin = 8 } = {}) {
+  const [fx, fy, fz] = from;
+  const [tx, ty, tz] = to;
+  const n = tx - fx - 1; // the wire's cells, at x = fx + 1 .. tx - 1
+  if (n < 1 || Math.abs(ty - fy) > n + 1 || Math.abs(tz - fz) > n + 1) {
+    throw new RangeError(`No forward wire fits from (${from.join(', ')}) to (${to.join(', ')}).`);
+  }
+  const y0 = Math.max(0, Math.min(fy, ty) - margin);
+  const y1 = Math.min(sketch.height - 1, Math.max(fy, ty) + margin);
+  const z0 = Math.max(0, Math.min(fz, tz) - margin);
+  const z1 = Math.min(sketch.depth - 1, Math.max(fz, tz) + margin);
+  const H = y1 - y0 + 1;
+  const D = z1 - z0 + 1;
+  const plane = H * D;
+  const states = plane * 9;
+  const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+  // Whether the wire's i-th cell may be at (y, z): empty, and touching no conductor but its ends
+  const clear = (i, y, z) => {
+    const x = fx + 1 + i;
+    if (sketch.get(x, y, z) !== EMPTY) return false;
+    for (const [dx, dy, dz] of OFFSETS) {
+      const c = [x + dx, y + dy, z + dz];
+      if (!sketch.inBox(...c) || sketch.get(...c) === EMPTY) continue;
+      if (i === 0 && far(c, from) <= (branch ? 2 : 0)) continue;
+      if (i === n - 1 && far(c, to) === 0) continue;
+      return false;
+    }
+    return true;
+  };
+  // Cheapest ways to each (y, z, direction), a column at a time, with the way back
+  let cost = new Float64Array(states).fill(Infinity);
+  let next = new Float64Array(states);
+  const back = [];
+  const s = (y, z, d) => ((y - y0) * D + (z - z0)) * 9 + d;
+  const tie = (i) => 1e-6 * (early ? i : n - i);
+  if (branch) {
+    for (let d = 0; d < 9; d++) {
+      if (d === STRAIGHT) continue;
+      const y = fy + Math.floor(d / 3) - 1;
+      const z = fz + (d % 3) - 1;
+      if (y >= y0 && y <= y1 && z >= z0 && z <= z1 && clear(0, y, z)) cost[s(y, z, d)] = Math.abs(y - fy) + Math.abs(z - fz);
+    }
+  } else if (fy >= y0 && fz >= z0 && clear(0, fy, fz)) cost[s(fy, fz, STRAIGHT)] = 0;
+  back.push(null);
+  for (let i = 1; i < n; i++) {
+    next.fill(Infinity);
+    const from_ = new Int32Array(states).fill(-1);
+    const left = n - 1 - i; // steps after this one
+    const ok = new Int8Array(plane); // 0 unknown, 1 clear, -1 not
+    for (let k = 0; k < states; k++) {
+      const c0 = cost[k];
+      if (c0 === Infinity) continue;
+      const d0 = k % 9;
+      const cell = (k - d0) / 9;
+      const y = y0 + Math.floor(cell / D);
+      const z = z0 + (cell % D);
+      for (let d = 0; d < 9; d++) {
+        const ny = y + Math.floor(d / 3) - 1;
+        const nz = z + (d % 3) - 1;
+        if (ny < y0 || ny > y1 || nz < z0 || nz > z1) continue;
+        if (Math.abs(ty - ny) > left || Math.abs(tz - nz) > left) continue;
+        const p = (ny - y0) * D + (nz - z0);
+        if (!ok[p]) ok[p] = clear(i, ny, nz) ? 1 : -1;
+        if (ok[p] < 0) continue;
+        const turn = Math.abs(ny - y) + Math.abs(nz - z);
+        const c = c0 + (turn ? turn + tie(i) : 0) + (d !== d0 ? BEND : 0);
+        const j = p * 9 + d;
+        if (c < next[j]) {
+          next[j] = c;
+          from_[j] = k;
+        }
+      }
+    }
+    back.push(from_);
+    [cost, next] = [next, cost];
+  }
+  // It arrives at `to` straight on, from the cell just before it
+  let best = -1;
+  let bestCost = Infinity;
+  if (ty >= y0 && tz >= z0) {
+    for (let d = 0; d < 9; d++) {
+      const k = s(ty, tz, d);
+      const c = cost[k] + (d !== STRAIGHT ? BEND : 0);
+      if (c < bestCost) {
+        bestCost = c;
+        best = k;
+      }
+    }
+  }
+  if (best < 0 || bestCost === Infinity) {
+    throw new Error(`No clear forward wire from (${from.join(', ')}) to (${to.join(', ')}).`);
+  }
+  const cells = [];
+  for (let i = n - 1, k = best; i >= 0; i--) {
+    const cell = Math.floor(k / 9);
+    cells.push([fx + 1 + i, y0 + Math.floor(cell / D), z0 + (cell % D)]);
+    if (i > 0) k = back[i][k];
+  }
+  return cells.reverse();
 }
 
 /**

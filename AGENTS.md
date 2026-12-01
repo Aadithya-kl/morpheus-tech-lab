@@ -93,7 +93,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          back up an input, wires keeping their lag, clocks playing their patterns, AND
                          and the half adder, and every gallery circuit against its note (gallery.test.js);
                          the Rule 30 machine against the lab's Rule 30, lap by lap, and the search finding
-                         the lab's diode again (rule30machine.test.js);
+                         the lab's diode again (rule30machine.test.js); a searched wire keeping its lag
+                         over another (gallery.test.js); a Game of Life cell giving B3/S23 for all 512
+                         cases of its inputs, slot for slot, and keeping to its size (lifecell.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -133,11 +135,15 @@ src/
                          OR, XOR, AND-NOT, as stencils with ports and timing; placePart(); PERIOD, 6 (tested)
   wireworld/builder.js   Builder: parts placed, and wires routed between them with exact timing: forward
                          wires keep a pulse's lag, steps along z add to it, a lift passes over other wires;
-                         clock(), a ring that plays a pattern at a phase; pulseTime() (no DOM; tested)
+                         wire(), a forward wire found by search (findWire()), round, over or under what is
+                         drawn; clock(), a ring that plays a pattern at a phase; pulseTime() (no DOM; tested)
   wireworld/gallery.js   The gallery: clock, diode, OR, XOR, AND-NOT, AND, half and full adder, memory cell,
-                         each driven by clocks, with probes for the tests; placeAnd(), placeHalfAdder()
+                         each driven by clocks, with probes for the tests; placeAnd(), placeHalfAdder(),
+                         placeFullAdder()
   wireworld/rule30machine.js rule30Machine() (#238): Rule 30's cells as ORs and XORs, each state a stream
                          round a loop, a lap a generation, seeded from magazines, shown on meanders (tested)
+  wireworld/lifeCell.js  placeLifeCell() (#244): one cell of the Game of Life computer, B3/S23 from 9 inputs
+                         by an adder tree, its parts stacked in bands of layers; lifeCellBench() (tested)
   wireworld/search.js    searchParts(): every filling of a small window between wires, kept when it holds
                          its truth table at the lab's period; how the parts were found (tested)
   wireworld/format.js    readCircuit() and writeCircuit(): the circuit file, the lab's own text format, a run

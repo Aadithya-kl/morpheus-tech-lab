@@ -97,6 +97,37 @@ test('a forward wire keeps a pulse\'s lag, and each step along z adds one', () =
   assert.throws(() => forwardPath([0, 0, 0], [3, 0, 5]), RangeError, 'too short to change 5 rows');
 });
 
+test('a searched wire keeps a pulse\'s lag, passing two layers over a wire in its way', () => {
+  const b = new Builder(40, 5, 20);
+  const across = b.sketch.path([[15, 0, 1], [15, 0, 18]]);
+  const from = [2, 0, 9];
+  const to = [30, 0, 9];
+  b.sketch.set(...from);
+  b.sketch.set(...to);
+  const cells = b.wire(from, to);
+  assert.equal(pulseTime(b.sketch, from, to), 28, 'one cell along x a generation');
+  assert.ok(cells.filter(([x]) => Math.abs(x - 15) <= 1).every(([, y]) => y >= 2), 'two layers clear of the wire it crosses');
+  // A pulse sent along it never wakes the wire it crosses
+  const { circuit, states } = b.sketch.build();
+  const at = (c) => circuit.cells.indexOf(b.sketch.index(...c));
+  states[at(from)] = HEAD;
+  const stepper = new WireStepper(circuit, states);
+  const crossed = across.map(at);
+  let arrived = false;
+  for (let g = 0; g < 40; g++) {
+    stepper.step();
+    arrived ||= stepper.states[at(to)] === HEAD;
+    assert.ok(crossed.every((i) => stepper.states[i] !== HEAD), 'the crossed wire stays quiet');
+  }
+  assert.ok(arrived);
+  // With no layer to pass over in, there is no way through
+  const flat = new Builder(40, 1, 20);
+  flat.sketch.path([[15, 0, 0], [15, 0, 19]]);
+  flat.sketch.set(...from);
+  flat.sketch.set(...to);
+  assert.throws(() => flat.wire(from, to), /No clear forward wire/);
+});
+
 test('the builder refuses a wire that would touch another', () => {
   const b = new Builder(30, 1, 10);
   b.sketch.path([[0, 0, 4], [29, 0, 4]]);
