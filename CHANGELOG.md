@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-01
+
+A milestone release, given a major version for its new modes: nothing in it breaks a URL, a
+result file or the engine's public API.
+
 ### Added
 - Game of Life 2D, a new mode in the Mode popover, on a flat board you pan and zoom rather than
   turn in 3D (#211, the first piece of #210). The board is drawn in one pass, with WebGPU where
@@ -104,6 +109,8 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   same pile: 1,000,000 grains in 3D in about a third of a second, and 100,000 flat. Each
   generation's drop still settles on the CPU, which settles a small avalanche faster than one
   pass over the whole grid. If the GPU fails, the pile settles on the CPU.
+- `RELEASING.md`: a maintainer may give a milestone release a major version with no break, as
+  for this one.
 
 ### Fixed
 - Abelian Sandpile no longer loses grains: a cell held at most 255, and grains past that were

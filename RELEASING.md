@@ -19,7 +19,9 @@ Your working copy stays on `development` or a feature branch off it, so edits ne
 
 Versions follow [Semantic Versioning](https://semver.org/), `X.Y.Z`:
 
-- **MAJOR** breaks something users or embedders rely on: a URL, or the engine's public API.
+- **MAJOR** breaks something users or embedders rely on: a URL, or the engine's public API. A
+  maintainer may also give a milestone release a major version with no break, as for 2.0.0;
+  its changelog section then says that nothing in it breaks.
 - **MINOR** adds a feature or a demo.
 - **PATCH** is fixes, docs and internal changes.
 
