@@ -90,7 +90,8 @@ export class WireView {
   /**
    * Points the camera at the box from above and in front, far enough to see all of it; or, given
    * a circuit's own `framing` ({look: 'down', up: 'x', box: {min, max}}, in cells), straight down
-   * on that box, with +x up the screen, as close as fits it between the HUD's bars.
+   * on that box, with +x up the screen, as close as fits it between the HUD's bars; or, with
+   * {look: 'front', box}, at that box from -z, along +z, +y up the screen.
    */
   frameCamera(camera, controls, framing = null) {
     if (framing?.look === 'down') {
@@ -107,6 +108,23 @@ export class WireView {
       controls.target.set(...centre);
       // A hair toward -x, so the orbit's up, +y, tips the screen's up to +x, not to some other way
       camera.position.set(centre[0] - distance * 1e-3, centre[1] + distance, centre[2]);
+      camera.far = Math.max(1000, 4 * distance);
+      camera.updateProjectionMatrix();
+      camera.lookAt(...centre);
+      controls.update();
+      return;
+    }
+    if (framing?.look === 'front') {
+      // Along +z at a plane of the box, +y up the screen and -x across it, fitted the same way
+      const { min, max } = framing.box;
+      const centre = [0, 1, 2].map((a) => (min[a] + max[a]) / 2 - this.centre[a]);
+      const tall = (max[1] - min[1]) / 2 + 0.5;
+      const wide = (max[0] - min[0]) / 2 + 0.5;
+      const vertical = Math.tan((camera.fov * Math.PI) / 360);
+      const distance = Math.max(tall / (0.78 * vertical), wide / (0.94 * vertical * camera.aspect));
+      centre[1] -= 0.03 * 2 * distance * vertical;
+      controls.target.set(...centre);
+      camera.position.set(centre[0], centre[1], centre[2] - distance);
       camera.far = Math.max(1000, 4 * distance);
       camera.updateProjectionMatrix();
       camera.lookAt(...centre);

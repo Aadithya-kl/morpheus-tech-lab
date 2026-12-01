@@ -6,28 +6,36 @@
 //   node scripts/wireworld.mjs list
 //   node scripts/wireworld.mjs build <circuit> [out.w3d]
 //   node scripts/wireworld.mjs rule30 [--cells N] [--seed i,j,...] [--display G] [out.w3d]
+//   node scripts/wireworld.mjs life <pattern.rle> [out.w3d]
 //   node scripts/wireworld.mjs search <part> [--width W] [--height H] [--a R] [--b R] [--out R]
 //                                            [--mirror] [--skew S] [--limit N]
 //
 // list names the built-in circuits (src/wireworld/examples.js). build writes one as a circuit file,
 // which the circuit editor's Open… reads (src/wireworld/format.js); without a file name it prints
 // it. rule30 builds the Rule 30 machine (src/wireworld/rule30machine.js) with other cells, seeds or
-// display, and says how long its lap is. search finds parts as the lab's were found
+// display, and says how long its lap is. life builds the Game of Life computer
+// (src/wireworld/lifeComputer.js) seeded with a pattern of at most 8 × 8 cells, in RLE, the text
+// format Life programs share, read as Game of Life 2D's Import reads it; its rule must be B3/S23.
+// search finds parts as the lab's were found
 // (src/wireworld/search.js): diode, or, xor, andnot, and, each with the window and rows it was
 // found in, unless given others, and prints the smallest. A big window takes minutes.
 //
 // Exit status: 0 done, 1 nothing found, 2 a mistake on the command line.
 
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { EXAMPLES } from '../src/wireworld/examples.js';
 import { writeCircuit } from '../src/wireworld/format.js';
 import { rule30Machine, DEFAULT_CELLS, DEFAULT_DISPLAY } from '../src/wireworld/rule30machine.js';
 import { searchParts, FUNCTIONS } from '../src/wireworld/search.js';
+import { lifeComputer, SIDE } from '../src/wireworld/lifeComputer.js';
+import { readRle } from '../src/flat/rle.js';
+import { forEachLive } from '../src/flat/board.js';
 
 const USAGE = `Usage:
   node scripts/wireworld.mjs list
   node scripts/wireworld.mjs build <circuit> [out.w3d]
   node scripts/wireworld.mjs rule30 [--cells N] [--seed i,j,...] [--display G] [out.w3d]
+  node scripts/wireworld.mjs life <pattern.rle> [out.w3d]
   node scripts/wireworld.mjs search <part> [--width W] [--height H] [--a R] [--b R] [--out R] [--mirror] [--skew S] [--limit N]`;
 
 /** Where each of the lab's parts was found: its window and its wires' rows. */
@@ -96,6 +104,25 @@ switch (command) {
     const machine = rule30Machine({ cells, seed, display });
     console.error(`A lap, one generation of Rule 30, takes ${machine.lap} generations of Wireworld.`);
     await output(machine.sketch, `Rule 30 machine, ${cells} cells`, rest[0]);
+    break;
+  }
+  case 'life': {
+    const [file, out] = rest;
+    if (!file) usage('life needs a pattern file, in RLE.');
+    let pattern;
+    try {
+      pattern = readRle(await readFile(file, 'utf8'), { maxSide: SIDE });
+    } catch (error) {
+      usage(`${file}: ${error.message}`);
+    }
+    const { board, rules } = pattern;
+    if (board.width > SIDE || board.height > SIDE) usage(`The board is ${SIDE} × ${SIDE}: the pattern is ${board.width} × ${board.height}.`);
+    if (rules && (rules.birth.join() !== '3' || rules.survival.join() !== '2,3')) usage('The computer plays B3/S23 only.');
+    const seed = [];
+    forEachLive(board, (x, y) => seed.push([x, y]));
+    const machine = lifeComputer({ seed });
+    console.error(`${seed.length} live cells. A lap, one generation of Life, takes ${machine.lap} generations of Wireworld.`);
+    await output(machine.sketch, `Game of Life computer${pattern.name ? `: ${pattern.name}` : ''}`, out);
     break;
   }
   case 'search': {

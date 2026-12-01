@@ -33,8 +33,8 @@ scripts/verify.mjs       Checks result files from the unbounded engine in Node: 
 scripts/reference-hashes.mjs Computes a run's reference table: the hash of every generation, for checking Speed by lookup;
                          --contest speed-1 takes the run from contests.js
 scripts/wireworld.mjs    Wireworld 3D's circuit builder (#238): list and build the built-in circuits as circuit
-                         files, build the Rule 30 machine with other cells or seeds, and search for parts as
-                         the lab's were found
+                         files, build the Rule 30 machine with other cells or seeds, build the Game of Life
+                         computer from an RLE pattern, and search for parts as the lab's were found
 scripts/bench.mjs        Benchmarks for the unbounded engine (#39): chunk sizes, seeds and rules, bytes against bit-packed
                          cells, the dense convolve3D(), serialization, the Speed candidates and the Discovery worst case;
                          life2d, Game of Life 2D's step by board size, edge and rule, and playing backward (#212)
@@ -96,6 +96,9 @@ test/                    `npm test` (Node's built-in node:test, no dependency): 
                          the lab's diode again (rule30machine.test.js); a searched wire keeping its lag
                          over another (gallery.test.js); a Game of Life cell giving B3/S23 for all 512
                          cases of its inputs, slot for slot, and keeping to its size (lifecell.test.js);
+                         the Game of Life computer against the lab's Game of Life on an 8 × 8 torus, lap by
+                         lap, from a glider, a blinker and a soup, and its lamps showing the seed
+                         (lifecomputer.test.js);
                          Rule 30 (rule30.test.js): its centre column against OEIS A051023, the 1D row and
                          the 2D variant against the reference, Rule 30 (1D)'s window forward, backward and
                          by jumps under any budget, the 2D variant backward, and its settings and seeds
@@ -128,7 +131,8 @@ src/
   wireworld/wireworld.js The mode's life: startWireworld(), stopWireworld(), wireworldFrame(), the slice, and the
                          control bar's wireTogglePlay(), wireStep(), wireRestart(), etc.
   wireworld/view.js      WireView: the conductors as points in the 3D scene, placed once and recoloured by state
-                         each frame, a slice drawing one plane, and the box's outline
+                         each frame, a slice drawing one plane, and the box's outline; a circuit's own
+                         framing, from above or from in front
   wireworld/hud.js       The Circuit box's popover, which picks a built-in circuit or Your circuit, the Run box's
                          scrub bar, and Edit…
   wireworld/parts.js     The parts (#237), each found for the lab by searching small windows of cells: diode,
@@ -144,6 +148,9 @@ src/
                          round a loop, a lap a generation, seeded from magazines, shown on meanders (tested)
   wireworld/lifeCell.js  placeLifeCell() (#244): one cell of the Game of Life computer, B3/S23 from 9 inputs
                          by an adder tree, its parts stacked in bands of layers; lifeCellBench() (tested)
+  wireworld/lifeComputer.js lifeComputer() (#245): 64 Life cells on an 8 × 8 torus, each state a stream round a
+                         loop, a lap a generation, joined by forward links in stages; seeded by running a lap;
+                         lamps on a screen; LIFE_EXAMPLES, its gallery entries, one a seed (tested)
   wireworld/search.js    searchParts(): every filling of a small window between wires, kept when it holds
                          its truth table at the lab's period; how the parts were found (tested)
   wireworld/format.js    readCircuit() and writeCircuit(): the circuit file, the lab's own text format, a run
@@ -513,7 +520,9 @@ src/
   hold their truth tables at PERIOD (6) whatever came before, and never send a pulse back up an
   input; AND-NOT's B must come 2 generations before A. The builder refuses a wire that touches
   anything but its own path and its two ends. Change a part, the builder's paths or a clock, and
-  `npm test` checks every part, AND, the half adder and every gallery circuit again.
+  `npm test` checks every part, AND, the half adder and every gallery circuit again; the Game
+  of Life cell and computer (`lifeCell.js`, `lifeComputer.js`) are checked against Life, case
+  by case and lap by lap. Their links must all run forward and every loop be whole slots.
 - **Circuit files come from strangers** (`wireworld/format.js`, #236): read only through
   `readCircuit()`, which checks the header, every count, row, layer and character, and the box's
   sides and conductors against the engine's limits before it fills a cell, and never runs

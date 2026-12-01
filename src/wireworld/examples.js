@@ -5,6 +5,7 @@
 
 import { Sketch } from './sketch.js';
 import { GALLERY } from './gallery.js';
+import { LIFE_EXAMPLES } from './lifeComputer.js';
 
 /**
  * A clock: a ring of wire in layer y over x0 .. x1, z0 .. z1, with one electron going round it in
@@ -34,7 +35,8 @@ function crossing() {
 
 /**
  * The built-in circuits, in the order the mode offers them; the first is the one it opens on. After
- * Crossing comes the gallery (gallery.js): a computer's parts, each driven by clocks.
+ * Crossing comes the gallery (gallery.js): a computer's parts, each driven by clocks; then the
+ * Game of Life computer (lifeComputer.js), once for each of its seeds.
  */
 export const EXAMPLES = [
   {
@@ -44,6 +46,7 @@ export const EXAMPLES = [
     build: crossing,
   },
   ...GALLERY,
+  ...LIFE_EXAMPLES,
 ];
 
 export function exampleById(id) {

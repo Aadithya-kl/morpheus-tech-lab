@@ -62,6 +62,13 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   gallery's parts, checked on all 512 cases of its inputs. Its parts sit in three bands of layers
   so that a board of them can lie close; the computer itself comes with its board (#245). The
   circuit builder now finds wires by search, round, over or under what is in their way.
+- Wireworld 3D's Game of Life computer (#245, the last piece of #239), in the Circuit popover:
+  Game of Life on an 8 × 8 board that wraps at its edges, worked out by 64 of those cells, each
+  state a stream of pulses round a loop of wire, one lap of 1,782 generations a generation of
+  Life, checked against the lab's own Game of Life. A screen of lamps in front of the machine,
+  which the view opens on, shows the board. It starts from a glider, a blinker or a B-heptomino,
+  and `node scripts/wireworld.mjs life` builds it from any pattern of up to 8 × 8 cells in RLE.
+  In a browser it runs at about 4,000 generations a second, two or three of Life.
 
 ### Changed
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down

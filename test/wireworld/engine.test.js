@@ -112,12 +112,17 @@ test('one layer up is too close: the wires touch, and signals jump across', () =
 
 test('every example builds, runs as the reference does, and has electrons', () => {
   for (const example of EXAMPLES) {
+    // The Game of Life computer's entries are one machine with other seeds, in a box of 30 million
+    // cells, which the reference counts one by one: it steps the first, for fewer generations.
+    // lifecomputer.test.js checks the machine against Life from each seed
+    if (example.id.startsWith('life-')) continue;
     const sketch = example.build();
     const { circuit, states } = sketch.build();
     assert.ok(headCount(states) > 0, example.id);
+    const gens = sketch.width * sketch.height * sketch.depth > 1e7 ? 10 : 50;
     let grid = sketch.grid.slice();
     const stepper = new WireStepper(circuit, states);
-    for (let g = 1; g <= 50; g++) {
+    for (let g = 1; g <= gens; g++) {
       grid = stepReference3D(grid, sketch.width, sketch.height, sketch.depth);
       stepper.step();
     }
