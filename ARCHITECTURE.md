@@ -137,6 +137,20 @@ them each frame. `reference.js` steps every cell of the box, and a separate 2D W
 tests. Circuits are drawn in code with a `Sketch` (`sketch.js`); the built-in ones are in
 `examples.js`.
 
+**Parts, the builder and the gallery** (`src/wireworld/`, #237): the lab's circuits carry a
+pulse at most every 6 generations, each pulse a slot. The parts (`parts.js`), a diode, OR, XOR
+and AND-NOT, were found for the lab by searching every way of filling a few cells between wires,
+keeping those that hold their truth table slot for slot at that period over random inputs and
+never send a pulse back up an input; AND is two AND-NOTs, a half adder an XOR and an AND, a full
+adder two half adders and an OR, a memory cell a loop through an OR (set) and an AND-NOT (reset).
+A part's latency equals its width, and a wire drawn forward carries a pulse one cell along x a
+generation, so a signal's lag, its generation less its x, holds along it; the builder
+(`builder.js`) times a circuit by lags: it adds lag with steps along z between diagonals, lifts a
+wire two layers to pass over another, forks a wire, and refuses a wire that touches anything else.
+A clock is a ring that plays a pattern of slots from its tap; its electrons are placed by
+simulating the ring. The gallery (`gallery.js`) drives each part with clocks, and the tests check
+what reaches its output against its truth table.
+
 **The circuit editor** (`src/wireworld/`, #236): Edit…, in the Circuit box, pauses the run and
 opens the editor over the 3D view on the generation shown. `WireDesign` (`editorModel.js`) holds
 the box, one byte a cell, and works as the seed editor's model does, for any box and four states:

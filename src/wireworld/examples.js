@@ -4,6 +4,7 @@
 // `state`, so the tests build and run every one.
 
 import { Sketch } from './sketch.js';
+import { GALLERY } from './gallery.js';
 
 /**
  * A clock: a ring of wire in layer y over x0 .. x1, z0 .. z1, with one electron going round it in
@@ -31,7 +32,10 @@ function crossing() {
   return s;
 }
 
-/** The built-in circuits, in the order the mode offers them; the first is the one it opens on. */
+/**
+ * The built-in circuits, in the order the mode offers them; the first is the one it opens on. After
+ * Crossing comes the gallery (gallery.js): a computer's parts, each driven by clocks.
+ */
 export const EXAMPLES = [
   {
     id: 'crossing',
@@ -39,6 +43,7 @@ export const EXAMPLES = [
     note: 'Two clocks, every 12 and every 10 generations. The second wire rises two layers to pass over the first and comes back down: in 3D, wires cross without touching.',
     build: crossing,
   },
+  ...GALLERY,
 ];
 
 export function exampleById(id) {
