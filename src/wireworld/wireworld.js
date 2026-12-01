@@ -45,15 +45,19 @@ export function defaultWireSetup() {
   return Object.freeze({ example: 'crossing', circuit: null });
 }
 
-/** What the mode's settings run: the circuit's name, its note, its box and its cells. */
+/**
+ * What the mode's settings run: the circuit's name, its note, its box, its cells and, for a
+ * circuit that has them, where the camera looks (view.js frameCamera()) and how bright its idle
+ * wire is (WireView's `wire`).
+ */
 export function circuitOf(setup) {
   if (setup?.example === 'custom' && setup.circuit) {
     const { name, width, height, depth, grid } = setup.circuit;
     return { name: name || 'Your circuit', note: CUSTOM_NOTE, width, height, depth, grid };
   }
   const example = exampleById(setup?.example);
-  const sketch = example.build();
-  return { name: example.name, note: example.note, width: sketch.width, height: sketch.height, depth: sketch.depth, grid: sketch.grid };
+  const { sketch, camera = null, wire = 1 } = example.view ? example.view() : { sketch: example.build() };
+  return { name: example.name, note: example.note, width: sketch.width, height: sketch.height, depth: sketch.depth, grid: sketch.grid, camera, wire };
 }
 
 /** What the Circuit box says of a circuit from the editor. */
@@ -81,9 +85,9 @@ export function startWireworld() {
   session.circuit = circuit;
   session.states = states;
   session.name = chosen.name;
-  session.view = new WireView(state.scene, circuit);
+  session.view = new WireView(state.scene, circuit, { wire: chosen.wire });
   session.view.show(states);
-  session.view.frameCamera(state.camera, state.controls);
+  session.view.frameCamera(state.camera, state.controls, chosen.camera);
   showCircuit(chosen, circuit);
   wireworldViewChanged();
   startRun();

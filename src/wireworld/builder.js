@@ -158,17 +158,18 @@ export function clock(builder, [x, y, z], { w, h, pattern, tapRow = 1 }) {
 }
 
 /**
- * The cells of a forward wire from `from` to `to`, exclusive, both in one layer, with `lag` steps
- * along z that don't advance x. It goes straight, then turns toward the row it ends on (with a lag:
- * diagonally, `lag` steps along z, diagonally), then diagonally the rest of the way, then straight.
- * With `lift`, it rises that many layers first and comes back down before its end, every step
- * diagonal in x and y, so it can pass over other wires while it changes row. A branch rises, or
- * else turns, as it leaves, to part from the wire it forks from.
+ * The cells of a forward wire from `from` to `to`, exclusive, with `lag` steps along z that don't
+ * advance x. Every other step moves one cell along +x: straight on, or diagonally to change row
+ * (z) or layer (y). It goes straight, then changes layer, then turns toward the row it ends on
+ * (with a lag: diagonally, `lag` steps along z, diagonally), then diagonally the rest of the way,
+ * then straight. With `lift`, it rises that many layers first and comes back down before its end,
+ * so it can pass over other wires while it changes row. A branch rises, changes layer or turns as
+ * it leaves, to part from the wire it forks from.
  */
 export function forwardPath([fx, fy, fz], [tx, ty, tz], lag = 0, side = 1, branch = false, lift = 0) {
-  if (fy !== ty) throw new Error('A wire starts and ends in one layer; lift it to pass over others.');
   const n = tx - fx; // the steps along x, the last onto `to`
   const dz = tz - fz;
+  const dy = ty - fy;
   if (!Number.isInteger(lag) || lag < 0) throw new RangeError(`A lag is a whole number of generations, not ${lag}.`);
   const s = Math.sign(dz) || Math.sign(side) || 1;
   // A lag turns once, through `lag` steps along z between two diagonals, moving lag + 2 rows toward
@@ -177,20 +178,20 @@ export function forwardPath([fx, fy, fz], [tx, ty, tz], lag = 0, side = 1, branc
   if (lag > 0) turn.push([1, 0, s], ...Array(lag).fill([0, 0, s]), [1, 0, s]);
   const rest = dz - (lag > 0 ? lag + 2 : 0) * s;
   for (let i = 0; i < Math.abs(rest); i++) turn.push([1, 0, Math.sign(rest)]);
-  if (branch && !turn.length && !lift) throw new RangeError('A branch turns or rises as it leaves: it needs a row to change, a lag or a lift.');
+  const layer = Array(Math.abs(dy)).fill([1, Math.sign(dy), 0]);
+  if (branch && !turn.length && !lift && !dy) throw new RangeError('A branch turns, rises or changes layer as it leaves: it needs a row or layer to change, a lag or a lift.');
   const up = Array(lift).fill([1, 1, 0]);
   const down = Array(lift).fill([1, -1, 0]);
-  const advancing = turn.filter(([mx]) => mx).length + 2 * lift;
+  const advancing = turn.filter(([mx]) => mx).length + 2 * lift + layer.length;
   const straight = n - advancing;
-  if (straight < 1) throw new RangeError(`A wire from x ${fx} to x ${tx} is too short to change ${Math.abs(dz)} rows with a lag of ${lag}${lift ? ` and a lift of ${lift}` : ''}.`);
+  if (straight < 1) throw new RangeError(`A wire from x ${fx} to x ${tx} is too short to change ${Math.abs(dz)} rows${dy ? ` and ${Math.abs(dy)} layers` : ''} with a lag of ${lag}${lift ? ` and a lift of ${lift}` : ''}.`);
   const run = Array(straight - 1).fill([1, 0, 0]);
-  // The wire leaves its start along +x and arrives along +x; a branch turns first, to leave the
-  // wire it forks from
+  // The wire leaves its start along +x and arrives along +x, but a branch, which leaves the wire
+  // it forks from at once
   let all;
-  if (branch && lift) all = [...up, ...turn, ...run, ...down, [1, 0, 0]]; // rising leaves the other wire
-  else if (branch) all = [...turn, ...run, [1, 0, 0]];
-  else if (lift) all = [...up, ...run, ...turn, ...down, [1, 0, 0]];
-  else all = [...run, ...turn, [1, 0, 0]];
+  if (branch) all = [...up, ...layer, ...turn, ...run, ...down, [1, 0, 0]];
+  else if (lift) all = [...up, ...layer, ...run, ...turn, ...down, [1, 0, 0]];
+  else all = [...run, ...layer, ...turn, [1, 0, 0]];
   const cells = [];
   let x = fx, y = fy, z = fz;
   for (const [mx, my, mz] of all.slice(0, -1)) {
@@ -200,6 +201,27 @@ export function forwardPath([fx, fy, fz], [tx, ty, tz], lag = 0, side = 1, branc
     cells.push([x, y, z]);
   }
   if (x + 1 !== tx || y !== ty || z !== tz) throw new Error(`A wire missed its end: it reached (${x}, ${y}, ${z}) for (${tx}, ${ty}, ${tz}).`);
+  return cells;
+}
+
+/**
+ * The cells of a wire through `points`, each to the next one cell at a time (straight, or
+ * diagonally until it lines up), the first and last points left out: for wires that don't go
+ * forward, such as one that runs back along -x. Draw it with Builder.draw(), and time it with
+ * pulseTime(): it isn't timed by lag.
+ */
+export function pathCells(points) {
+  const cells = [];
+  let [x, y, z] = points[0];
+  for (const [tx, ty, tz] of points.slice(1)) {
+    while (x !== tx || y !== ty || z !== tz) {
+      x += Math.sign(tx - x);
+      y += Math.sign(ty - y);
+      z += Math.sign(tz - z);
+      cells.push([x, y, z]);
+    }
+  }
+  cells.pop();
   return cells;
 }
 
