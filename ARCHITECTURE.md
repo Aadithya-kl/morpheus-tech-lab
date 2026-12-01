@@ -179,6 +179,24 @@ the next state leaves 12 generations after its inputs' lag. The parts are stacke
 layers, 4 apart, not spread over rows, so that a board of cells can sit close in rows and layers:
 a cell is 27 rows by 11 layers, its 9 entries on one column of its west face.
 
+**The Game of Life computer** (`src/wireworld/lifeComputer.js`, #245): 64 cells on an 8 × 8 board
+that wraps, columns along z and rows along y, 34 rows and 14 layers apart. As in the Rule 30
+machine, a cell's state is a stream round a loop, a pulse every slot while it lives: out of its
+logic at the east end, back west in a channel two layers above it, round, and east again as its
+trunk, which forks to the 9 cells that read it. Every link runs forward, so a cell's 9 inputs
+arrive level whatever their lengths, and every loop is the same, a whole number of slots (1,782
+generations): a lap is a generation of Life. The links go through stages, each in its own stretch
+of x, so that wires that move only ever move side by side: a comb gives each kind of link its own
+row; in stage z each drops to a layer for which way it moves along z, and moves a column of blocks,
+or the board's width the other way to wrap; in stage y it moves a row of blocks along its own row;
+then it turns to its entry. Two diagonals side by side two rows apart touch, so the last turns are
+staggered. The seed is every slot's: the circuit is built empty, run for a lap with a pulse a slot
+put into each live cell's loop, and the board as it then stands is generation 0. Each cell's state
+also runs east into a lamp, two zigzags, one behind the other, on a screen in the x-y plane, 14
+cells a lamp each way, which the view frames from in front (`frameCamera()`'s `front`). Its box is
+30 million cells, too big for an array as big as the box, so its circuit finds neighbours with a
+Map; building it takes about 2 seconds, and the gallery builds each seed once a page.
+
 **The circuit editor** (`src/wireworld/`, #236): Edit…, in the Circuit box, pauses the run and
 opens the editor over the 3D view on the generation shown. `WireDesign` (`editorModel.js`) holds
 the box, one byte a cell, and works as the seed editor's model does, for any box and four states:
