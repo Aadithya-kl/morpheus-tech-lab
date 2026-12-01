@@ -57,6 +57,11 @@ versions follow [Semantic Versioning](https://semver.org/); they are the annotat
   against the lab's own Rule 30; their states run through meanders on the floor that draw Rule
   30's triangle, its first 30 generations, seed and all, which the view opens on from above. `node scripts/wireworld.mjs` builds circuits as files, builds the machine with
   other cells or seeds, and reruns the search the parts were found by.
+- A cell of Wireworld 3D's Game of Life computer (#244, the first piece of #239): Life's rule,
+  B3/S23, worked out from a cell's 8 neighbours and itself by adders and gates, 39 of the
+  gallery's parts, checked on all 512 cases of its inputs. Its parts sit in three bands of layers
+  so that a board of them can lie close; the computer itself comes with its board (#245). The
+  circuit builder now finds wires by search, round, over or under what is in their way.
 
 ### Changed
 - Rule 30 draws on the flat view (#215, the last piece of #210). Each generation is a row down
